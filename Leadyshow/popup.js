@@ -6,6 +6,21 @@ let locations = [];
 let maxDirty = false;
 let suggestions = [];
 let debounce;
+let lastParams = null;
+
+chrome.storage.local.get("lastRun", ({ lastRun }) => {
+  if (!lastRun) return;
+  $("openLeads").disabled = false;
+  if (!lastRun.params) return;
+  lastParams = lastRun.params;
+  $("rerun").disabled = false;
+  $("rerun").title = `Re-run "${lastParams.query}"`;
+});
+
+$("openLeads").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("results.html") });
+  window.close();
+});
 
 // Short label such as "Delhi, Delhi, India" built from a Nominatim display_name.
 function shortName(displayName) {
@@ -108,6 +123,13 @@ chrome.storage.local.get("form", ({ form }) => {
     maxDirty = Boolean(form.maxDirty);
   }
   onLocationsChanged();
+});
+
+$("rerun").addEventListener("click", () => {
+  if (!lastParams) return;
+  chrome.runtime.sendMessage({ type: "START", job: lastParams });
+  $("status").textContent = "Refreshing your last search. Keep the Maps tab open until it finishes.";
+  setTimeout(() => window.close(), 1200);
 });
 
 $("start").addEventListener("click", async () => {

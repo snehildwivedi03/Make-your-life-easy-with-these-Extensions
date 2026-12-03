@@ -63,6 +63,13 @@ async function finish(job) {
   await chrome.storage.local.set({
     lastRun: {
       query: job.query,
+      params: {
+        query: job.query,
+        locations: job.locations,
+        total: job.total,
+        minRating: job.minRating,
+        minReviews: job.minReviews,
+      },
       location: job.locations.map((l) => l.split(",")[0].trim()).join(" + "),
       scraped: unique.length,
       rows,
@@ -80,6 +87,8 @@ async function finish(job) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "START") {
     start(msg.job);
+    // A refresh from the results page replaces that tab with the new run.
+    if (msg.fromResults && sender.tab) chrome.tabs.remove(sender.tab.id).catch(() => {});
     return false;
   }
   const tabId = sender.tab && sender.tab.id;

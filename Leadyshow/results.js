@@ -184,6 +184,16 @@ $("filtered").addEventListener("click", () => {
   if (filter) downloadXlsx(visibleRows(), "_" + filter.toLowerCase());
 });
 
+$("refresh").addEventListener("click", () => {
+  if (!run || !run.params) {
+    say("Nothing to refresh yet. Start a search from the popup.");
+    return;
+  }
+  $("refresh").disabled = true;
+  say("Refreshing...");
+  chrome.runtime.sendMessage({ type: "START", job: run.params, fromResults: true });
+});
+
 $("csv").addEventListener("click", () => {
   const lines = [COLUMNS, ...run.rows.map(toRow)].map((r) => r.map(csvCell).join(","));
   saveBlob(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), "csv");
