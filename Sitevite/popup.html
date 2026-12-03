@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>sitevite</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <img class="logo" src="icons/icon48.png" alt="">
+      <span class="brand">sitevite</span>
+      <span class="sub">website health check</span>
+    </header>
+
+    <main id="main">
+      <section class="target">
+        <div class="label">Target</div>
+        <div id="origin" class="origin">-</div>
+        <button id="scan" class="primary" type="button">Run scan</button>
+        <div id="status" class="status" hidden>
+          <div id="step" class="step"></div>
+          <div class="bar"><div id="barfill" class="fill"></div></div>
+        </div>
+        <div id="error" class="error" hidden></div>
+      </section>
+
+      <div id="result" hidden>
+        <section class="score">
+          <div class="num"><span id="score">0</span><span class="of">/100</span></div>
+          <div class="meta">
+            <div id="verdict" class="verdict"></div>
+            <div id="cap" class="muted"></div>
+            <div id="stats" class="muted"></div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Why this score</h2>
+          <div id="summary"></div>
+        </section>
+
+        <section>
+          <h2>Breakdown</h2>
+          <div id="cats"></div>
+        </section>
+
+        <section>
+          <h2>Issues</h2>
+          <div id="fails"></div>
+        </section>
+
+        <section>
+          <h2>Notes</h2>
+          <div id="infos"></div>
+        </section>
+
+        <section>
+          <h2>Passed</h2>
+          <div id="passes"></div>
+        </section>
+
+        <button id="copy" class="ghost" type="button">Copy report</button>
+      </div>
+    </main>
+
+    <footer>Scans only the open tab's site. Use it on sites you own or are authorised to test.</footer>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
