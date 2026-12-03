@@ -18,15 +18,16 @@
     <label for="query">What are you looking for?</label>
     <input id="query" type="text" placeholder="e.g. rent bikes, rent cars" autocomplete="off" />
 
-    <label for="location">Where?</label>
-    <input id="location" type="text" list="places" placeholder="e.g. Delhi" autocomplete="off" />
+    <label for="location">Where? <span class="hint">up to 3 places</span></label>
+    <div id="chips" class="chips"></div>
+    <input id="location" type="text" list="places" placeholder="Type a place, press Enter to add" autocomplete="off" />
     <datalist id="places"></datalist>
 
     <fieldset>
       <legend>Lead rules</legend>
       <div class="row">
         <div>
-          <label for="maxResults">Stop at entries</label>
+          <label for="maxResults">Total entries</label>
           <input id="maxResults" type="number" min="5" max="300" value="50" />
         </div>
         <div>

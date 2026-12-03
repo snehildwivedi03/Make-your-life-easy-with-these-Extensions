@@ -16,7 +16,7 @@
 body { font-family: "Segoe UI", system-ui, Arial, sans-serif; color: var(--text); margin: 0; }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand img { width: 32px; height: 32px; border-radius: 6px; }
+.brand img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
 .brand h1 { font-size: 16px; margin: 0; font-weight: 600; }
 .brand p { margin: 0; font-size: 12px; color: var(--muted); }
 
@@ -34,6 +34,16 @@ body { font-family: "Segoe UI", system-ui, Arial, sans-serif; color: var(--text)
 .popup legend { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); padding: 0 6px; }
 .popup .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
 .popup .row label { font-size: 11px; line-height: 1.2; min-height: 26px; display: flex; align-items: flex-end; }
+.popup .hint { font-weight: 400; color: #9aa0a6; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips:not(:empty) { margin-bottom: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+.popup .chip-x {
+  width: 18px; height: 18px; margin: 0; padding: 0; line-height: 1; font-size: 14px; font-weight: 400;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer;
+}
+.popup .chip-x:hover { background: #e3e5e8; color: var(--text); }
+.popup input:disabled { background: #f3f4f5; cursor: not-allowed; }
 .popup button {
   width: 100%; margin-top: 14px; padding: 10px; font-size: 14px; font-weight: 600; color: #fff;
   background: var(--ink); border: 0; border-radius: 6px; cursor: pointer;

@@ -1,6 +1,9 @@
 const $ = (id) => document.getElementById(id);
-const FIELDS = ["query", "location", "maxResults", "minRating", "minReviews"];
+const FIELDS = ["query", "maxResults", "minRating", "minReviews"];
+const MAX_LOCATIONS = 3;
 
+let locations = [];
+let maxDirty = false;
 let suggestions = [];
 let debounce;
 
@@ -32,29 +35,94 @@ async function loadSuggestions(text) {
   }
 }
 
+function renderChips() {
+  const box = $("chips");
+  box.textContent = "";
+  locations.forEach((loc, i) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.title = loc;
+    chip.textContent = loc.split(",")[0].trim();
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "chip-x";
+    x.setAttribute("aria-label", "Remove " + loc);
+    x.textContent = "\u00d7";
+    x.addEventListener("click", () => {
+      locations.splice(i, 1);
+      onLocationsChanged();
+    });
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+  const full = locations.length >= MAX_LOCATIONS;
+  $("location").disabled = full;
+  $("location").placeholder = full ? "Maximum 3 places added" : "Type a place, press Enter to add";
+}
+
+function onLocationsChanged() {
+  renderChips();
+  // Default budget grows with the number of places unless the user set their own.
+  if (!maxDirty) $("maxResults").value = locations.length >= MAX_LOCATIONS ? 90 : 50;
+}
+
+function addLocation(raw) {
+  const value = raw.trim();
+  if (!value) return;
+  if (locations.length >= MAX_LOCATIONS) {
+    $("status").textContent = "You can add up to 3 places.";
+    return;
+  }
+  if (!locations.some((l) => l.toLowerCase() === value.toLowerCase())) locations.push(value);
+  $("location").value = "";
+  $("status").textContent = "";
+  onLocationsChanged();
+}
+
 $("location").addEventListener("input", (e) => {
   clearTimeout(debounce);
   // Nominatim allows ~1 request/second.
   debounce = setTimeout(() => loadSuggestions(e.target.value.trim()), 700);
 });
 
+$("location").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addLocation($("location").value);
+  }
+});
+
+// Picking a suggestion from the list adds it right away.
+$("location").addEventListener("change", (e) => {
+  if (suggestions.includes(e.target.value.trim())) addLocation(e.target.value);
+});
+
+$("maxResults").addEventListener("input", () => {
+  maxDirty = true;
+});
+
 chrome.storage.local.get("form", ({ form }) => {
-  if (!form) return;
-  for (const f of FIELDS) if (form[f] !== undefined) $(f).value = form[f];
+  if (form) {
+    for (const f of FIELDS) if (form[f] !== undefined) $(f).value = form[f];
+    locations = Array.isArray(form.locations) ? form.locations.slice(0, MAX_LOCATIONS) : [];
+    maxDirty = Boolean(form.maxDirty);
+  }
+  onLocationsChanged();
 });
 
 $("start").addEventListener("click", async () => {
+  addLocation($("location").value);
   const form = {};
   for (const f of FIELDS) form[f] = $(f).value.trim();
-  if (!form.query || !form.location) {
-    $("status").textContent = "Enter both a search term and a location.";
+  if (!form.query || locations.length === 0) {
+    $("status").textContent = "Enter a search term and at least one place.";
     return;
   }
-  await chrome.storage.local.set({ form });
+  await chrome.storage.local.set({ form: { ...form, locations, maxDirty } });
   const job = {
     query: form.query,
-    location: form.location,
-    maxResults: Math.min(Math.max(parseInt(form.maxResults, 10) || 50, 5), 300),
+    locations,
+    total: Math.min(Math.max(parseInt(form.maxResults, 10) || 50, 5), 300),
     minRating: parseFloat(form.minRating) || 0,
     minReviews: parseInt(form.minReviews, 10) || 0,
   };

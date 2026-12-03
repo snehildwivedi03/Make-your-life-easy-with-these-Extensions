@@ -7,39 +7,64 @@ function classify(b, job) {
   return null;
 }
 
-async function start(job) {
-  const url =
-    "https://www.google.com/maps/search/" +
-    encodeURIComponent(`${job.query} in ${job.location}`) +
-    "?hl=en";
-  const tab = await chrome.tabs.create({ url, active: true });
-  await chrome.storage.local.set({ job: { ...job, tabId: tab.id } });
+const mapsUrl = (query, location) =>
+  "https://www.google.com/maps/search/" + encodeURIComponent(`${query} in ${location}`) + "?hl=en";
+
+async function start(input) {
+  const locations = input.locations.slice(0, 3);
+  const tab = await chrome.tabs.create({ url: mapsUrl(input.query, locations[0]), active: true });
+  await chrome.storage.local.set({
+    job: {
+      ...input,
+      locations,
+      // Entries are split evenly across the places.
+      maxResults: Math.ceil(input.total / locations.length),
+      index: 0,
+      collected: [],
+      errors: [],
+      tabId: tab.id,
+    },
+  });
   chrome.action.setBadgeBackgroundColor({ color: "#1a73e8" });
   chrome.action.setBadgeText({ text: "..." });
 }
 
-async function finish(tabId, payload) {
+// Called after each place; moves the same tab to the next place or finishes.
+async function advance(tabId, payload) {
   const { job } = await chrome.storage.local.get("job");
   if (!job || job.tabId !== tabId) return;
 
-  let rows = [];
-  let error = payload.error || "";
-  if (!error) {
-    rows = payload.results
-      .map((b) => {
-        const c = classify(b, job);
-        return c ? { ...b, ...c, contacted: "No" } : null;
-      })
-      .filter(Boolean)
-      .sort((a, b) => b.reviews - a.reviews || b.rating - a.rating)
-      .slice(0, job.maxResults);
+  if (payload.error) job.errors.push(`${job.locations[job.index]}: ${payload.error}`);
+  else job.collected.push(...payload.results);
+  job.index += 1;
+
+  if (job.index < job.locations.length) {
+    await chrome.storage.local.set({ job });
+    await chrome.tabs.update(tabId, { url: mapsUrl(job.query, job.locations[job.index]) });
+    return;
   }
+  await finish(job);
+}
+
+async function finish(job) {
+  const seen = new Set();
+  const unique = job.collected.filter((b) => !seen.has(b.mapsUrl) && seen.add(b.mapsUrl));
+
+  const rows = unique
+    .map((b) => {
+      const c = classify(b, job);
+      return c ? { ...b, ...c, contacted: "No" } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.reviews - a.reviews || b.rating - a.rating)
+    .slice(0, job.total);
+  const error = unique.length === 0 ? job.errors.join(" | ") : "";
 
   await chrome.storage.local.set({
     lastRun: {
       query: job.query,
-      location: job.location,
-      scraped: payload.results ? payload.results.length : 0,
+      location: job.locations.map((l) => l.split(",")[0].trim()).join(" + "),
+      scraped: unique.length,
       rows,
       error,
       autoDownload: !error && rows.length > 0,
@@ -48,7 +73,7 @@ async function finish(tabId, payload) {
     job: null,
   });
   chrome.action.setBadgeText({ text: error ? "ERR" : String(rows.length) });
-  chrome.tabs.remove(tabId).catch(() => {});
+  chrome.tabs.remove(job.tabId).catch(() => {});
   chrome.tabs.create({ url: chrome.runtime.getURL("results.html") });
 }
 
@@ -67,9 +92,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "PROGRESS") {
     chrome.action.setBadgeText({ text: String(msg.count) });
   } else if (msg.type === "DONE") {
-    finish(tabId, { results: msg.results });
+    advance(tabId, { results: msg.results });
   } else if (msg.type === "FAILED") {
-    finish(tabId, { error: msg.error });
+    advance(tabId, { error: msg.error });
   }
   return false;
 });
