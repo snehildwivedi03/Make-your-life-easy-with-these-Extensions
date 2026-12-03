@@ -68,9 +68,9 @@
     };
   }
 
-  // Mirrors background.js: a business is kept if genuine, or reachable by phone/website.
+  // Mirrors classify() in background.js: famous, and reachable by website or phone.
   const qualifies = (b, job) =>
-    (b.rating >= job.minRating && b.reviews >= job.minReviews) || Boolean(b.phone || b.website);
+    b.rating >= job.minRating && b.reviews >= job.minReviews && Boolean(b.website || b.phone);
 
   function collect(feed, job) {
     const seen = new Set();

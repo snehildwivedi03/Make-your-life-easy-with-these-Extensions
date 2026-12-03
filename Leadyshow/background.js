@@ -1,18 +1,9 @@
 function classify(b, job) {
-  const genuine = b.rating >= job.minRating && b.reviews >= job.minReviews;
-  const hasSite = Boolean(b.website);
-  if (genuine) {
-    return { status: "Genuine", remark: hasSite ? "Has website" : "No website" };
-  }
-  // Not enough proof of popularity, but reachable and worth pitching.
-  if (b.phone || hasSite) {
-    return {
-      status: "Potential",
-      remark: hasSite
-        ? "Has potential - low reviews, website listed"
-        : "Has potential - low reviews, no website",
-    };
-  }
+  const famous = b.rating >= job.minRating && b.reviews >= job.minReviews;
+  if (!famous) return null;
+  if (b.website) return { status: "Genuine", remark: "Famous, has website" };
+  // Popular but offline: a good prospect for building a website.
+  if (b.phone) return { status: "Potential", remark: "Famous, no website - can build one" };
   return null;
 }
 
