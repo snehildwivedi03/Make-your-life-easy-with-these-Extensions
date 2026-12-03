@@ -7,53 +7,76 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <img class="logo" src="icons/icon48.png" alt="" width="28" height="28">
-      <span class="name">free<b>ub</b></span>
-    </div>
-    <div class="head-actions">
-      <button id="refresh" class="icon-btn" title="Refresh" aria-label="Refresh">
-        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
-      </button>
-      <button id="gear" class="icon-btn" title="Settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
-    </div>
-  </header>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <img class="logo" src="icons/icon48.png" alt="" width="28" height="28">
+        <span class="name">free<b>ub</b></span>
+      </div>
+      <div class="head-actions">
+        <button id="saved" class="chip-btn" type="button" title="Saved items" aria-label="Saved items">
+          <svg viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>
+          <span>Saved</span><i id="saved-n">0</i>
+        </button>
+        <button id="expand" class="icon-btn" type="button" title="Open in a tab" aria-label="Open in a tab">
+          <svg viewBox="0 0 24 24"><path d="M15 3h6v6M10 14L21 3M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>
+        </button>
+        <button id="refresh" class="icon-btn" type="button" title="Refresh" aria-label="Refresh">
+          <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>
+        </button>
+        <button id="gear" class="icon-btn" type="button" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </header>
 
-  <section id="settings" hidden>
-    <label class="row"><span>Notify me about new items</span><input type="checkbox" id="s-notify"></label>
-    <label class="row"><span>Only show trusted sites</span><input type="checkbox" id="s-hide"></label>
-    <label class="row"><span>Check every</span>
-      <select id="s-interval">
-        <option value="15">15 min</option>
-        <option value="30">30 min</option>
-        <option value="60">1 hour</option>
-        <option value="180">3 hours</option>
+    <section id="settings" hidden>
+      <label class="row"><span>Notify me about new finds</span><input type="checkbox" id="s-notify"></label>
+      <label class="row"><span>Only show trusted sites</span><input type="checkbox" id="s-hide"></label>
+      <label class="row"><span>"Cheap" means up to</span>
+        <select id="s-cheap">
+          <option value="5">$5</option>
+          <option value="10">$10</option>
+          <option value="20">$20</option>
+          <option value="50">$50</option>
+        </select>
+      </label>
+      <label class="row"><span>Check every</span>
+        <select id="s-interval">
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+          <option value="60">1 hour</option>
+          <option value="180">3 hours</option>
+        </select>
+      </label>
+    </section>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="q" type="search" placeholder="Search..." autocomplete="off">
+      <select id="region" title="Region">
+        <option value="all">All regions</option>
+        <option value="in">India + online</option>
+        <option value="in-only">India only</option>
       </select>
-    </label>
-  </section>
+      <select id="sort" title="Sort">
+        <option value="new">Newest</option>
+        <option value="price">Lowest price</option>
+        <option value="ending">Ending soon</option>
+      </select>
+    </div>
 
-  <div class="search">
-    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-    <input id="q" type="search" placeholder="Search free items, games, books..." autocomplete="off">
-    <select id="sort" title="Sort">
-      <option value="new">Newest</option>
-      <option value="ending">Ending soon</option>
-    </select>
+    <nav id="tabs"></nav>
+
+    <div id="banner" hidden></div>
+    <main id="list"></main>
+
+    <footer>
+      <span id="status"></span>
+      <span class="hint">Always check a link before signing in</span>
+    </footer>
   </div>
 
-  <nav id="tabs"></nav>
-
-  <div id="banner" hidden></div>
-  <main id="list"></main>
-
-  <footer>
-    <span id="status"></span>
-    <span class="hint">Always check a link before signing in</span>
-  </footer>
-
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

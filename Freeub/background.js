@@ -1,6 +1,6 @@
-import { fetchAll } from './sources.js';
+import { fetchAll, regionOf } from './sources.js';
 
-const DEFAULTS = { notify: false, interval: 30, hideUnverified: false };
+const DEFAULTS = { notify: false, interval: 30, hideUnverified: false, cheapMax: 10, region: 'all' };
 let running = null;
 
 async function getSettings() {
@@ -22,9 +22,18 @@ function setBadge(n) {
 }
 
 const isLive = i => !i.endsAt || i.endsAt > Date.now();
+const isRelevant = (i, { cheapMax, region }) =>
+  (i.category !== 'deals' || (i.price != null && i.price <= cheapMax)) &&
+  (region === 'all' || (region === 'in' ? regionOf(i) !== 'other' : regionOf(i) === 'in'));
+
+const DIRECT_RETRY_MS = 6 * 3600000;
 
 async function doRefresh() {
-  const { items, failed, ok } = await fetchAll();
+  const { directBlockedAt } = await chrome.storage.local.get('directBlockedAt');
+  const skipDirect = !!directBlockedAt && Date.now() - directBlockedAt < DIRECT_RETRY_MS;
+  const { items, failed, ok, directBlocked } = await fetchAll({ skipDirect });
+  if (directBlocked === true) await chrome.storage.local.set({ directBlockedAt: Date.now() });
+  else if (directBlocked === false) await chrome.storage.local.remove('directBlockedAt');
   const store = await chrome.storage.local.get(['seen', 'notified', 'items']);
 
   if (ok === 0) {
@@ -32,10 +41,11 @@ async function doRefresh() {
     return;
   }
 
+  const settings = await getSettings();
   const live = items.filter(isLive);
   const ids = live.map(i => i.id);
   const seen = new Set(store.seen || (await firstRunSeen(ids)));
-  const fresh = live.filter(i => !seen.has(i.id));
+  const fresh = live.filter(i => !seen.has(i.id) && isRelevant(i, settings));
 
   await chrome.storage.local.set({
     items: live,
@@ -46,7 +56,6 @@ async function doRefresh() {
   });
   setBadge(fresh.length);
 
-  const settings = await getSettings();
   if (settings.notify && store.seen) {
     const notified = new Set(store.notified || []);
     const toNotify = fresh.filter(i => !notified.has(i.id) && (!settings.hideUnverified || i.trust === 'verified'));
@@ -54,7 +63,7 @@ async function doRefresh() {
       chrome.notifications.create('freeub-new', {
         type: 'basic',
         iconUrl: 'icons/icon128.png',
-        title: `freeub: ${toNotify.length} new free ${toNotify.length === 1 ? 'item' : 'items'}`,
+        title: `freeub: ${toNotify.length} new ${toNotify.length === 1 ? 'find' : 'finds'}`,
         message: toNotify.slice(0, 3).map(i => i.title).join('\n')
       });
     }

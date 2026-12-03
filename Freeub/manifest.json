@@ -2,13 +2,14 @@
   "manifest_version": 3,
   "name": "freeub",
   "version": "1.0.0",
-  "description": "Find free items, games, ebooks and swaps from trusted sites, all in one clean popup.",
+  "description": "Find free items, coupons, very cheap deals, games, ebooks and swaps from trusted sites in one clean popup.",
   "permissions": ["storage", "alarms", "notifications"],
   "host_permissions": [
     "https://www.reddit.com/*",
     "https://www.gamerpower.com/*",
     "https://store-site-backend-static.ak.epicgames.com/*",
-    "https://www.cheapshark.com/*"
+    "https://www.cheapshark.com/*",
+    "https://api.rss2json.com/*"
   ],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": {
