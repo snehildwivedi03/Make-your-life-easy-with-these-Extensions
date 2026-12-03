@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amakart</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brandrow">
+      <a class="logo" href="popup.html" aria-label="Amakart">
+        <img class="logo-img" src="icons/logo.png" alt="">
+        <span class="word">Ama<em>kart</em><span class="spark" aria-hidden="true"></span></span>
+      </a>
+      <span class="tagline">Amazon + Flipkart, one search</span>
+      <button id="cartBtn" class="icon-btn cart" type="button" title="Cart and text summary" aria-label="Open cart summary">
+        &#x1F6D2;<span id="cartCount" class="badge" hidden>0</span>
+      </button>
+      <button id="openTab" class="icon-btn" type="button" title="Open in a full tab" aria-label="Open in a full tab">&#x2922;</button>
+    </div>
+    <form id="searchForm" role="search" autocomplete="off">
+      <div class="searchbox">
+        <input id="q" type="text" inputmode="search" enterkeyhint="search" placeholder="Search watch, jeans, jackets, pants&hellip;"
+          role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" spellcheck="false" autofocus>
+        <button id="clear" class="clear" type="button" aria-label="Clear search" hidden>&times;</button>
+        <button class="go" type="submit">Search</button>
+        <ul id="sugg" role="listbox" hidden></ul>
+      </div>
+    </form>
+  </header>
+
+  <nav id="stores" class="stores" aria-label="Stores"></nav>
+
+  <section class="filters" aria-label="Filters">
+    <label class="field">Sort
+      <select id="sort"></select>
+    </label>
+    <button type="button" class="chip toggle" data-toggle="branded" aria-pressed="false">Branded</button>
+    <button type="button" class="chip toggle" data-toggle="budget" aria-pressed="false">Budget</button>
+    <button type="button" class="chip toggle" data-toggle="quality" aria-pressed="false" title="Rating 4+ with 100+ reviews">Trusted 4&#9733;+</button>
+    <label class="field">Max &#8377;
+      <input id="maxPrice" type="number" min="0" step="100" inputmode="numeric" placeholder="Any">
+    </label>
+  </section>
+
+  <main>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="status" class="status" aria-live="polite"></div>
+    <div id="grid" class="grid"></div>
+  </main>
+
+  <footer>Links open the official product pages. Prices and stock can change; always check the seller and return policy before paying.</footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

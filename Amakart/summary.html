@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en" class="tab">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amakart &ndash; Cart summary</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="summary-page">
+  <header class="top">
+    <div class="brandrow">
+      <a class="logo" href="popup.html?tab=1" aria-label="Amakart home">
+        <img class="logo-img" src="icons/logo.png" alt="">
+        <span class="word">Ama<em>kart</em><span class="spark" aria-hidden="true"></span></span>
+      </a>
+      <span class="tagline">Cart &amp; text summary</span>
+      <a class="icon-btn wide" href="popup.html?tab=1">&larr; Keep shopping</a>
+    </div>
+  </header>
+
+  <main class="sum-layout">
+    <section class="panel" aria-labelledby="itemsTitle">
+      <div class="panel-head">
+        <h2 id="itemsTitle">Your cart <span id="itemCount" class="count"></span></h2>
+        <button id="clearCart" type="button" class="linkbtn">Clear all</button>
+      </div>
+      <ul id="items" class="cart-list"></ul>
+      <div id="empty" class="empty" hidden>
+        <p>Your cart is empty. Add products from the search results and they will show up here.</p>
+        <a class="buy other" href="popup.html?tab=1">Start searching</a>
+      </div>
+      <dl id="totals" class="totals"></dl>
+    </section>
+
+    <section class="panel" aria-labelledby="textTitle">
+      <div class="panel-head">
+        <h2 id="textTitle">Text summary</h2>
+      </div>
+      <textarea id="text" readonly spellcheck="false" aria-label="Text summary of your cart"></textarea>
+      <div class="sum-actions">
+        <button id="copyText" type="button" class="buy other">Copy text</button>
+        <button id="download" type="button" class="buy ghost">Download .txt</button>
+      </div>
+    </section>
+  </main>
+
+  <footer>Prices were captured at search time and may have changed. Check the seller and return policy before paying.</footer>
+  <script type="module" src="summary.js"></script>
+</body>
+</html>
