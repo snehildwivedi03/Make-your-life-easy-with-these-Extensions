@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Leadyshow - Results</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="results">
+  <header class="brand">
+    <img src="icons/icon128.png" alt="" />
+    <div>
+      <h1>Leadyshow</h1>
+      <p>Find local business leads in minutes</p>
+    </div>
+  </header>
+
+  <main>
+    <div id="summary" class="stats"></div>
+
+    <div class="toolbar">
+      <button id="xlsx" class="primary">Download Excel (.xlsx)</button>
+      <button id="csv">Download CSV</button>
+      <button id="filtered" disabled title="Click Genuine or Potential above to enable">Download filtered</button>
+      <span id="msg"></span>
+      <span class="soon">Export to Google Sheets - coming soon</span>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead id="head"></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="xlsx.js"></script>
+  <script src="results.js"></script>
+</body>
+</html>

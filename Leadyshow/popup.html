@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Leadyshow</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="popup">
+  <header class="brand">
+    <img src="icons/icon128.png" alt="" />
+    <div>
+      <h1>Leadyshow</h1>
+      <p>Find local business leads in minutes</p>
+    </div>
+  </header>
+
+  <main>
+    <label for="query">What are you looking for?</label>
+    <input id="query" type="text" placeholder="e.g. rent bikes, rent cars" autocomplete="off" />
+
+    <label for="location">Where?</label>
+    <input id="location" type="text" list="places" placeholder="e.g. Delhi" autocomplete="off" />
+    <datalist id="places"></datalist>
+
+    <fieldset>
+      <legend>Lead rules</legend>
+      <div class="row">
+        <div>
+          <label for="maxResults">Stop at entries</label>
+          <input id="maxResults" type="number" min="5" max="300" value="50" />
+        </div>
+        <div>
+          <label for="minRating">Genuine min rating</label>
+          <input id="minRating" type="number" min="0" max="5" step="0.1" value="4" />
+        </div>
+        <div>
+          <label for="minReviews">Genuine min reviews</label>
+          <input id="minReviews" type="number" min="0" value="20" />
+        </div>
+      </div>
+    </fieldset>
+
+    <button id="start">Find businesses</button>
+    <p id="status"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
