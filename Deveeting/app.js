@@ -395,17 +395,25 @@ $('#expand')?.addEventListener('click', () => {
   window.close();
 });
 
-// Slow CSS-only drift: one text block, duplicated so the -50% loop is seamless.
+// Fixed-width cell grid sized to the viewport so numbers spread evenly; the text is doubled for a seamless loop.
+const BG_CELL = 8;
+const BG_ROW_PX = 18;
 function buildBg() {
-  const rows = Array.from({ length: 72 }, () => {
-    let s = '';
-    while (s.length < 150) s += `${Math.floor(Math.random() * 10 ** (2 + Math.random() * 5))}   `;
-    return s;
-  }).join('\n');
+  const host = $('#bg');
+  const cols = Math.ceil(window.innerWidth / (BG_CELL * 6.6)) + 1;
+  const rows = Math.ceil(window.innerHeight / BG_ROW_PX) + 2;
+  const cell = () => (Math.random() < 0.25 ? '' : String(Math.floor(Math.random() * 10 ** (1 + Math.random() * 5)))).padEnd(BG_CELL);
+  const block = Array.from({ length: rows }, () => Array.from({ length: cols }, cell).join('')).join('\n');
   const pre = document.createElement('pre');
-  pre.textContent = `${rows}\n${rows}`;
-  $('#bg').append(pre);
+  pre.textContent = `${block}\n${block}`;
+  pre.style.animationDuration = `${(rows * BG_ROW_PX) / 4}s`;
+  host.replaceChildren(pre);
 }
+let bgTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(bgTimer);
+  bgTimer = setTimeout(buildBg, 200);
+});
 
 (async function init() {
   const prefs = await store.get('prefs');
