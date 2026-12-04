@@ -121,18 +121,18 @@
       .wrap{position:relative;display:flex;justify-content:flex-end}
       .fab{background:#0078d4;color:#fff;border:0;border-radius:22px;padding:10px 18px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px #0004}
       .fab:hover{background:#106ebe}
-      .panel{position:absolute;right:0;bottom:calc(100% + 8px);width:360px;max-height:calc(100vh - 100px);display:flex;flex-direction:column;background:#fff;border:1px solid #e1dfdd;border-radius:10px;box-shadow:0 8px 24px #0003;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}
+      .panel{position:absolute;right:0;bottom:calc(100% + 8px);width:360px;height:min(640px,calc(100vh - 100px));display:flex;flex-direction:column;background:#fff;border:1px solid #e1dfdd;border-radius:10px;box-shadow:0 8px 24px #0003;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .18s ease,transform .18s ease,visibility 0s .18s}
       .open .panel{opacity:1;visibility:visible;transform:none;transition:opacity .18s ease,transform .18s ease}
       .head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #edebe9;font-size:14px;font-weight:600}
       .head span{font-size:14px}
       .x{border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:#605e5c;padding:0 4px}
       .main{display:flex;flex-direction:column;min-height:0;flex:1}
-      .body{overflow-y:auto;overflow-x:hidden;padding:14px 16px}
+      .body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 16px}
       .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:14px}
       .grid > div{min-width:0}
       .lbl{display:block;font-size:12px;color:#605e5c;margin-bottom:4px}
       .stepper{display:flex;gap:4px}
-      select,input[type=date]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
+      select,input[type=date],input[type=password]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
       .step{width:28px;height:30px;flex:none;padding:0;border:1px solid #c8c6c4;background:#faf9f8;border-radius:4px;font-size:16px;line-height:1;cursor:pointer}
       .step:hover{background:#edebe9}
       .chips{display:flex;gap:6px;margin-bottom:8px}
@@ -163,10 +163,49 @@
       .ask .askText{padding:16px 16px 0;margin:0;font-size:13px;font-weight:600}
       .asking .ask{display:block}
       .asking .main{display:none}
+      .tabs{display:flex;border-bottom:1px solid #edebe9}
+      .tab{flex:1;padding:9px 0;border:0;border-bottom:2px solid transparent;background:none;font-weight:600;color:#605e5c;cursor:pointer}
+      .tab.on{color:#0078d4;border-bottom-color:#0078d4}
+      .bulkpane{display:none;flex-direction:column;min-height:0;flex:1}
+      .bulk .main,.bulk .ask,.bulk .msg{display:none}
+      .bulk .bulkpane{display:flex}
+      .hint,.status{font-size:12px;color:#605e5c;margin:0 0 10px}
+      .keybox{margin-bottom:6px}
+      .links{display:flex;gap:16px;margin-bottom:10px}
+      .link.danger{color:#a4262c}
+      .keybox summary{cursor:pointer;color:#0078d4;margin-bottom:6px}
+      .step.wide{width:auto;padding:0 12px}
+      .item{border:1px solid #e1dfdd;border-radius:6px;margin-bottom:8px;background:#fff}
+      .item summary{display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer}
+      .item input{width:16px;height:16px;margin:0;accent-color:#0078d4}
+      .tag{font-size:11px;background:#eff6fc;color:#0078d4;border-radius:10px;padding:1px 8px;white-space:nowrap}
+      .ititle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .gen{padding:0 12px 10px;font-size:12px}
+      .gen b{display:block;margin:8px 0 2px;color:#605e5c}
+      .gen ul{margin:0;padding-left:18px}
+      .gen .err{color:#a4262c}
+      .item.done{opacity:.6}
+      .item.queued,.item.stopped{opacity:.75}
+      .item.context{background:#faf9f8;color:#605e5c}
+      .cbspace{width:16px;flex:none}
+      .st{display:flex;align-items:center;gap:4px;font-size:11px;color:#605e5c;white-space:nowrap}
+      .mini{width:10px;height:10px;border:2px solid #c7e0f4;border-top-color:#0078d4;border-radius:50%;animation:spin .8s linear infinite}
+      .btn.stop{background:#a4262c;border-color:#a4262c;color:#fff}
+      .btn:disabled{opacity:.5;cursor:default}
+      [hidden]{display:none !important}
+      .webbox{border-top:1px solid #edebe9;margin-top:6px;padding-top:10px}
+      .webbox .btn{width:100%;margin-bottom:8px}
+      textarea{display:block;width:100%;margin-bottom:8px;padding:6px;border:1px solid #c8c6c4;border-radius:4px;font-size:12px;resize:none}
+      .statusrow{display:flex;align-items:center;gap:8px;min-height:20px;margin-bottom:10px}
+      .statusrow .status{margin:0}
+      .spinner{display:none;flex:none;width:14px;height:14px;border:2px solid #c7e0f4;border-top-color:#0078d4;border-radius:50%;animation:spin .8s linear infinite}
+      .busy .spinner{display:block}
+      @keyframes spin{to{transform:rotate(360deg)}}
     </style>
     <div class="wrap">
       <div class="panel">
-        <div class="head"><span>Fill work item</span><button class="x" data-a="close" title="Close">\u00d7</button></div>
+        <div class="head"><span>Ticketempo</span><button class="x" data-a="close" title="Close">\u00d7</button></div>
+        <div class="tabs"><button class="tab on" data-tab="task">This task</button><button class="tab" data-tab="bulk">My active items</button></div>
         <div class="main">
           <div class="body">
             <div class="grid">
@@ -189,6 +228,28 @@
         <div class="ask">
           <p class="askText"></p>
           <div class="foot"><button class="btn primary" data-a="yes">Yes, update</button><button class="btn danger" data-a="no">No</button></div>
+        </div>
+        <div class="bulkpane">
+          <div class="body">
+            <div class="links"><button class="link" data-b="testkey">Test key</button><button class="link danger" data-b="delkey">Delete saved API key</button></div>
+            <p class="hint">Reads every Active work item assigned to you, then follows each one up to its parents and down through its children and grandchildren, and drafts content with Gemini. Nothing is written until you press Apply.</p>
+            <div class="statusrow"><span class="spinner"></span><p class="status" data-b="status"></p></div>
+            <div data-b="list"></div>
+            <div class="webbox" data-b="webbox" hidden>
+              <p class="hint" data-b="webmsg"></p>
+              <button class="btn" data-b="web">Use Gemini website instead</button>
+              <div data-b="webstep" hidden>
+                <p class="hint">The prompt is copied and Gemini opens in a new tab. Paste it there, send it, copy Gemini's reply, then paste the reply here.</p>
+                <textarea data-b="prompt" readonly rows="3"></textarea>
+                <textarea data-b="reply" rows="4" placeholder="Paste Gemini's reply here"></textarea>
+                <button class="btn primary" data-b="usereply">Use this reply</button>
+              </div>
+            </div>
+          </div>
+          <div class="foot">
+            <button class="btn primary" data-b="scan">Scan my items</button>
+            <button class="btn save" data-b="apply" disabled>Apply selected</button>
+          </div>
         </div>
         <div class="msg"></div>
       </div>
@@ -361,6 +422,13 @@
     shuffleTimes();
     render();
   };
+
+  root.querySelectorAll('[data-tab]').forEach((tab) => {
+    tab.onclick = () => {
+      wrap.classList.toggle('bulk', tab.dataset.tab === 'bulk');
+      root.querySelectorAll('[data-tab]').forEach((t) => t.classList.toggle('on', t === tab));
+    };
+  });
 
   document.body.append(host);
 })();
