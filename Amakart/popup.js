@@ -1,10 +1,12 @@
-import { STORES, isTrustedUrl, searchStore } from './providers.js';
+import { STORES, fetchPage, isTrustedUrl, searchStore } from './providers.js';
 import { SORTS, enrich, filterAndSort, highlights } from './rank.js';
+import { pairUp } from './match.js';
 import { POPULAR, autocorrect, remoteSuggest, suggest } from './suggest.js';
 import { cartCount, cartFields, h, inr, loadCart, saveCart } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const store = chrome.storage.local;
+const KEYS = Object.keys(STORES);
 
 if (new URLSearchParams(location.search).has('tab')) document.documentElement.classList.add('tab');
 
@@ -13,9 +15,12 @@ const state = {
   searched: false,
   items: [],
   status: {},
+  pages: {},
+  done: {},
+  loadingMore: false,
   history: [],
   cart: [],
-  prefs: { store: 'all', sort: 'deals', branded: false, budget: false, quality: false, maxPrice: 0 },
+  prefs: { store: 'all', sort: 'deals', view: 'grid', branded: false, budget: false, quality: false, maxPrice: 0 },
   searchId: 0,
 };
 
@@ -33,6 +38,8 @@ function updateCartBadge() {
   badge.hidden = !n;
 }
 
+const inCart = (it) => state.cart.some((c) => c.link === it.link);
+
 function toggleCart(it, btn) {
   const i = state.cart.findIndex((c) => c.link === it.link);
   if (i >= 0) state.cart.splice(i, 1);
@@ -42,9 +49,9 @@ function toggleCart(it, btn) {
   paintCartBtn(btn, i < 0);
 }
 
-function paintCartBtn(btn, inCart) {
-  btn.setAttribute('aria-pressed', String(inCart));
-  btn.textContent = inCart ? '✓ In cart' : '+ Add to cart';
+function paintCartBtn(btn, added) {
+  btn.setAttribute('aria-pressed', String(added));
+  btn.textContent = added ? '✓ In cart' : '+ Cart';
 }
 
 /* ---------- Suggestions ---------- */
@@ -128,6 +135,39 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 /* ---------- Search ---------- */
+// Adds unseen products; returns how many were new.
+function addItems(key, found, page) {
+  const seen = new Set(state.items.map((it) => it.link));
+  const fresh = found.filter((it) => isTrustedUrl(it.link) && !seen.has(it.link) && seen.add(it.link));
+  fresh.forEach((it, i) => { it.rank = (page - 1) * 100 + i; });
+  state.items.push(...fresh);
+  const mine = state.items.filter((it) => it.store === key);
+  state.status[key] = { s: 'ok', n: mine.length, min: mine.length ? Math.min(...mine.map((it) => it.price)) : 0 };
+  return fresh.length;
+}
+
+async function loadStore(key, q, id) {
+  try {
+    const first = await searchStore(key, q, 1);
+    if (id !== state.searchId) return;
+    addItems(key, first.items, 1);
+    state.pages[key] = 1;
+    render();
+    // Extra pages are only fetched when the cheap fetch route works.
+    if (first.via === 'fetch') {
+      const rest = await Promise.allSettled([2, 3].map((p) => fetchPage(key, q, p)));
+      if (id !== state.searchId) return;
+      rest.forEach((r, i) => {
+        if (r.status === 'fulfilled') { addItems(key, r.value, i + 2); state.pages[key] = i + 2; }
+      });
+    }
+  } catch (err) {
+    if (id !== state.searchId) return;
+    state.status[key] = { s: 'err', msg: err.message };
+  }
+  render();
+}
+
 async function startSearch(raw, { keepOriginal = false } = {}) {
   const trimmed = raw.trim();
   if (!trimmed) return;
@@ -138,7 +178,10 @@ async function startSearch(raw, { keepOriginal = false } = {}) {
   input.blur();
 
   const id = ++state.searchId;
-  Object.assign(state, { query: q, searched: true, items: [], status: { amazon: { s: 'load' }, flipkart: { s: 'load' } } });
+  Object.assign(state, {
+    query: q, searched: true, items: [], pages: {}, done: {}, loadingMore: false,
+    status: Object.fromEntries(KEYS.map((k) => [k, { s: 'load' }])),
+  });
   state.history = [q, ...state.history.filter((x) => x !== q)].slice(0, 10);
   store.set({ history: state.history });
 
@@ -150,26 +193,33 @@ async function startSearch(raw, { keepOriginal = false } = {}) {
       h('button', { type: 'button', onclick: () => startSearch(trimmed, { keepOriginal: true }), text: `Search "${trimmed}" instead` }));
   }
   render();
+  await Promise.all(KEYS.map((key) => loadStore(key, q, id)));
+}
 
-  await Promise.all(Object.keys(STORES).map(async (key) => {
+async function loadMore() {
+  const id = state.searchId;
+  state.loadingMore = true;
+  render();
+  await Promise.all(KEYS.map(async (key) => {
+    if (state.status[key]?.s !== 'ok' || state.done[key]) return;
+    const page = (state.pages[key] || 1) + 1;
     try {
-      const found = (await searchStore(key, q)).filter((it) => isTrustedUrl(it.link));
-      found.forEach((it, i) => { it.rank = i; });
+      const { items } = await searchStore(key, state.query, page);
       if (id !== state.searchId) return;
-      state.items.push(...found);
-      state.status[key] = { s: 'ok', n: found.length, min: Math.min(...found.map((it) => it.price)) };
-    } catch (err) {
-      if (id !== state.searchId) return;
-      state.status[key] = { s: 'err', msg: err.message };
+      state.pages[key] = page;
+      if (!addItems(key, items, page)) state.done[key] = true;
+    } catch {
+      state.done[key] = true;
     }
-    render();
   }));
+  if (id !== state.searchId) return;
+  state.loadingMore = false;
+  render();
 }
 
 /* ---------- Rendering ---------- */
 function renderStores() {
-  const nav = $('stores');
-  nav.replaceChildren(
+  $('stores').replaceChildren(
     ...[{ id: 'all', name: 'Both stores', color: '#ffe500' }, ...Object.values(STORES)].map((s) =>
       h('button', {
         type: 'button', class: `store ${s.id}`, style: `--c:${s.color}`, 'aria-pressed': String(state.prefs.store === s.id),
@@ -179,40 +229,66 @@ function renderStores() {
   );
 }
 
-function card(it, hl) {
+function card(it, { ribbon, win } = {}) {
   const s = STORES[it.store];
   const ratingClass = it.rating >= 4 ? '' : it.rating >= 3 ? 'mid' : 'low';
+  const noImg = () => h('span', { class: 'noimg', text: '🛍' });
   const img = it.image
-    ? h('img', { src: it.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(h('span', { class: 'noimg', text: '🛍' })) })
-    : h('span', { class: 'noimg', text: '🛍' });
+    ? h('img', { src: it.image, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', onerror: (e) => e.target.replaceWith(noImg()) })
+    : noImg();
   const cartBtn = h('button', { type: 'button', class: 'cart-add', onclick: (e) => toggleCart(it, e.currentTarget) });
-  paintCartBtn(cartBtn, state.cart.some((c) => c.link === it.link));
-  return h('article', { class: 'card', style: `--c:${s.color}` },
-    h('a', { class: 'thumb', href: it.link, target: '_blank', rel: 'noopener noreferrer', 'aria-label': it.title }, img),
-    h('span', { class: `store-tag ${s.id}`, text: s.name }),
-    hl.lowest === it ? h('span', { class: 'ribbon', text: 'Lowest price' })
-      : hl.top === it ? h('span', { class: 'ribbon top', text: 'Top pick' }) : null,
+  paintCartBtn(cartBtn, inCart(it));
+  const copyBtn = h('button', {
+    class: 'copy', type: 'button', title: 'Copy product link',
+    onclick: async (e) => {
+      const b = e.currentTarget;
+      await navigator.clipboard.writeText(it.link);
+      b.textContent = '✓ Copied';
+      setTimeout(() => { b.textContent = 'Copy link'; }, 1200);
+    },
+    text: 'Copy link',
+  });
+  const label = win ? 'Cheaper' : ribbon;
+  return h('article', { class: `card${win ? ' win' : ''}`, style: `--c:${s.color}` },
+    h('a', { class: 'thumb', href: it.link, target: '_blank', rel: 'noopener noreferrer', 'aria-label': it.title }, img,
+      h('span', { class: `store-tag ${s.id}`, text: s.name }),
+      label ? h('span', { class: `ribbon${label === 'Top pick' ? ' top' : ''}`, text: label }) : null),
     h('div', { class: 'body' },
       h('a', { class: 'title', href: it.link, target: '_blank', rel: 'noopener noreferrer', title: it.title, text: it.title }),
       h('div', { class: 'meta' },
-        it.rating ? h('span', { class: `rating ${ratingClass}`, text: `${it.rating.toFixed(1)} ★` }) : h('span', { text: 'No rating' }),
-        it.reviews ? h('span', { text: `(${it.reviews.toLocaleString('en-IN')})` }) : null,
-        it.badge ? h('span', { class: 'tag', text: it.badge }) : null,
+        it.rating ? h('span', { class: `rating ${ratingClass}`, text: `${it.rating.toFixed(1)} ★` }) : h('span', { class: 'norate', text: 'No rating' }),
+        it.reviews ? h('span', { class: 'reviews', text: `(${it.reviews.toLocaleString('en-IN')})` }) : null,
         it.brand ? h('span', { class: 'tag brand', text: 'Branded' }) : null,
         it.budget ? h('span', { class: 'tag budget', text: 'Budget' }) : null,
-        it.suspicious ? h('span', { class: 'tag warn', title: 'Priced far below similar products. Verify the seller.', text: 'Verify seller' }) : null),
+        it.suspicious ? h('span', { class: 'tag warn', title: 'Priced far below similar products. Verify the seller.', text: 'Verify' }) : null),
       h('div', { class: 'price' },
         h('b', { text: inr(it.price) }),
         it.mrp ? h('s', { text: inr(it.mrp) }) : null,
         it.discount ? h('span', { text: `${it.discount}% off` }) : null),
       h('div', { class: 'actions' },
         h('a', { class: `buy ${it.store}`, href: it.link, target: '_blank', rel: 'noopener noreferrer', text: `View on ${s.name}` }),
-        h('button', {
-          class: 'copy', type: 'button', title: 'Copy link', 'aria-label': 'Copy link',
-          onclick: async (e) => { await navigator.clipboard.writeText(it.link); e.target.textContent = '✓'; setTimeout(() => { e.target.textContent = '🔗'; }, 1200); },
-          text: '🔗',
-        })),
-      cartBtn));
+        cartBtn, copyBtn)));
+}
+
+function pairView(pair) {
+  const { a, f } = pair;
+  const diff = a.price - f.price;
+  const same = Math.abs(diff) < 1;
+  const cheap = diff > 0 ? f : a;
+  const cheapName = STORES[cheap.store].name;
+  const pct = Math.round((Math.abs(diff) / Math.max(a.price, f.price)) * 100);
+  const verdict = same ? 'Same price on both stores'
+    : `Save ${inr(Math.abs(diff))} (${pct}%) on ${cheapName}`;
+  return h('section', { class: 'pair' },
+    h('header', { class: `verdict${same ? ' even' : ''}` },
+      h('span', { class: 'vs', text: 'VS' }),
+      h('strong', { text: verdict }),
+      same ? null : h('button', {
+        type: 'button', class: 'linkbtn',
+        onclick: () => { if (!inCart(cheap)) { state.cart.push(cartFields(cheap)); saveCart(state.cart); updateCartBadge(); render(); } },
+        text: inCart(cheap) ? `${cheapName} deal in cart ✓` : `Add ${cheapName} deal to cart`,
+      })),
+    h('div', { class: 'pair-cols' }, card(a, { win: !same && cheap === a }), card(f, { win: !same && cheap === f })));
 }
 
 function homeView() {
@@ -230,37 +306,63 @@ function homeView() {
 function render() {
   const grid = $('grid');
   const status = $('status');
+  const more = $('loadMore');
   const p = state.prefs;
   grid.replaceChildren();
   status.replaceChildren();
+  more.hidden = true;
+  grid.className = p.view === 'compare' ? 'pairs' : 'grid';
 
-  if (!state.searched) { grid.append(homeView()); return; }
+  if (!state.searched) { grid.className = 'grid'; grid.append(homeView()); return; }
 
-  const live = Object.keys(STORES);
-  const loading = live.some((k) => state.status[k]?.s === 'load');
+  const loading = KEYS.some((k) => state.status[k]?.s === 'load');
 
-  status.append(h('span', {}, 'Results for ', h('strong', { text: `"${state.query}"` })));
-  for (const k of live) {
+  status.append(h('span', {}, h('strong', { text: `${state.items.length} products` }), ' for ', h('strong', { text: `"${state.query}"` })));
+  for (const k of KEYS) {
     const st = state.status[k];
     const label = STORES[k].name;
     if (!st || st.s === 'load') status.append(h('span', { class: 'pill load', text: `${label}: searching…` }));
-    else if (st.s === 'ok') status.append(h('span', { class: 'pill ok', text: `${label}: ${st.n} found, from ${inr(st.min)}` }));
+    else if (st.s === 'ok') status.append(h('span', { class: 'pill ok', text: `${label}: ${st.n}${st.n ? `, from ${inr(st.min)}` : ''}` }));
     else {
-      status.append(h('span', { class: 'pill err', title: st.msg, text: `${label}: ${st.msg.slice(0, 70)}` }),
+      status.append(h('span', { class: 'pill err', title: st.msg, text: `${label}: ${st.msg.slice(0, 60)}` }),
         h('a', { class: 'pill', href: STORES[k].url(state.query), target: '_blank', rel: 'noopener noreferrer', text: `Open ${label} ↗` }));
     }
   }
 
   enrich(state.items);
-  const list = filterAndSort(state.items, p);
-  const hl = highlights(list);
-  grid.append(...list.map((it) => card(it, hl)));
+  let shown;
+  if (p.view === 'compare') {
+    const list = filterAndSort(state.items, { ...p, store: 'all' });
+    const pairs = pairUp(list);
+    shown = pairs.length;
+    status.append(h('span', { class: 'pill ok', text: `${pairs.length} same product${pairs.length === 1 ? '' : 's'} on both stores` }));
+    grid.append(...pairs.map(pairView));
+    if (!pairs.length && !loading) {
+      grid.append(h('div', { class: 'empty' },
+        h('p', { text: 'No identical products found on both stores for these filters.' }),
+        h('button', { type: 'button', onclick: () => setView('grid'), text: 'Show all products in grid' })));
+    }
+  } else {
+    const list = filterAndSort(state.items, p);
+    const hl = highlights(list);
+    shown = list.length;
+    grid.append(...list.map((it) => card(it, { ribbon: hl.lowest === it ? 'Lowest price' : hl.top === it ? 'Top pick' : '' })));
+    if (!list.length && !loading) {
+      grid.append(h('div', { class: 'empty' },
+        h('p', { text: state.items.length ? 'No products match these filters.' : 'No products found. Try a different search.' }),
+        state.items.length ? h('button', { type: 'button', onclick: resetFilters, text: 'Reset filters' }) : null));
+    }
+  }
 
-  if (loading && !list.length) grid.append(...Array.from({ length: 6 }, () => h('div', { class: 'skel' })));
-  else if (!list.length) {
-    grid.append(h('div', { class: 'empty' },
-      h('p', { text: state.items.length ? 'No products match these filters.' : 'No products found. Try a different search.' }),
-      state.items.length ? h('button', { type: 'button', onclick: resetFilters, text: 'Reset filters' }) : null));
+  if (loading && !shown) grid.append(...Array.from({ length: 8 }, () => h('div', { class: 'skel' })));
+
+  const canMore = !loading && state.items.length && KEYS.some((k) => state.status[k]?.s === 'ok' && !state.done[k]);
+  if (canMore) {
+    more.hidden = false;
+    more.replaceChildren(h('button', {
+      type: 'button', class: 'buy other', disabled: state.loadingMore, onclick: loadMore,
+      text: state.loadingMore ? 'Loading more…' : 'Load more products',
+    }));
   }
 }
 
@@ -270,6 +372,12 @@ function syncFilterUi() {
   $('sort').value = p.sort;
   $('maxPrice').value = p.maxPrice || '';
   document.querySelectorAll('[data-toggle]').forEach((b) => b.setAttribute('aria-pressed', String(!!p[b.dataset.toggle])));
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(p.view === b.dataset.view)));
+}
+
+function setView(view) {
+  state.prefs.view = view;
+  savePrefs(); syncFilterUi(); render();
 }
 
 function resetFilters() {
@@ -285,6 +393,7 @@ document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('cl
   state.prefs[k] = !state.prefs[k];
   savePrefs(); syncFilterUi(); render();
 }));
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
 /* ---------- Init ---------- */
 (async () => {
@@ -292,8 +401,8 @@ document.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('cl
   state.cart = await loadCart();
   updateCartBadge();
   Object.assign(state.prefs, saved.prefs);
-  if (!['all', ...Object.keys(STORES)].includes(state.prefs.store)) state.prefs.store = 'all';
-  if (!['all', ...Object.keys(STORES)].includes(state.prefs.store)) state.prefs.store = 'all';
+  if (!['all', ...KEYS].includes(state.prefs.store)) state.prefs.store = 'all';
+  if (!['grid', 'compare'].includes(state.prefs.view)) state.prefs.view = 'grid';
   state.history = saved.history || [];
   syncFilterUi();
   renderStores();

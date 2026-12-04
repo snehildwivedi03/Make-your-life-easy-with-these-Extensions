@@ -42,12 +42,17 @@
     <label class="field">Max &#8377;
       <input id="maxPrice" type="number" min="0" step="100" inputmode="numeric" placeholder="Any">
     </label>
+    <div class="seg" role="group" aria-label="Result view">
+      <button type="button" data-view="grid" aria-pressed="true" title="All products in a grid">Grid</button>
+      <button type="button" data-view="compare" aria-pressed="false" title="Same product on Amazon and Flipkart, side by side">Compare</button>
+    </div>
   </section>
 
   <main>
     <div id="notice" class="notice" role="status" hidden></div>
     <div id="status" class="status" aria-live="polite"></div>
     <div id="grid" class="grid"></div>
+    <div id="loadMore" class="loadmore" hidden></div>
   </main>
 
   <footer>Links open the official product pages. Prices and stock can change; always check the seller and return policy before paying.</footer>
