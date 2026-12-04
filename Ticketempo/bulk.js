@@ -17,6 +17,9 @@
   // Draft higher levels first so a drafted parent can inform its children.
   const TIER = { Epic: 0, Feature: 1, 'User Story': 2, 'Product Backlog Item': 2, Bug: 2, Task: 3 };
   const WEB_MAX = 10;
+  const RESCHEDULE_DAYS = 2;
+  const START_MINUTES = [9 * 60, 12 * 60 - 1];
+  const END_MINUTES = [16 * 60, 19 * 60 - 1];
   const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text.';
   const STATE_LABEL = { queued: 'Queued', drafting: 'Drafting', ready: 'Ready', failed: 'Failed', done: 'Done', stopped: 'Stopped', context: 'Context' };
 
@@ -26,6 +29,8 @@
   let scanning = false;
   let cancelled = false;
   let apiError = '';
+  let resetDates = true;
+  let filter = { type: 'all', status: 'all', q: '' };
 
   const B = (name) => root.querySelector(`[data-b=${name}]`);
   const norm = (s) => (s || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -82,6 +87,29 @@
 
   const relIds = (item, rel) => (item.relations || []).filter((r) => r.rel === rel).map((r) => Number(r.url.split('/').pop()));
   const tierOf = (item) => TIER[item.fields['System.WorkItemType']] ?? 2;
+
+  // Same format and locale as the ADS date picker, e.g. "12/1/2026 9:00 AM".
+  const fmt = (d) => d.toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(',', '').replace(/\u202f/g, ' ');
+  const atMinute = (d, m) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
+  const randomBetween = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+  // Planned dates are custom fields, so find them by name; derive the start key from the end key when the start is empty.
+  function plannedKeys(fields) {
+    const find = (suffix) => Object.keys(fields).find((k) => norm(k).endsWith(suffix));
+    const endKey = find('plannedenddate');
+    const startKey = find('plannedstartdate') || (endKey && endKey.replace(/end/i, (m) => (m === 'END' ? 'START' : m[0] === 'E' ? 'Start' : 'start')));
+    return { startKey, endKey };
+  }
+
+  // When the planned end has passed, propose today through two days later with random times.
+  function overdueDates(fields) {
+    const { startKey, endKey } = plannedKeys(fields);
+    const oldEnd = endKey ? new Date(fields[endKey]) : null;
+    if (!oldEnd || isNaN(oldEnd) || oldEnd >= new Date()) return null;
+    const now = new Date();
+    const later = new Date(now.getFullYear(), now.getMonth(), now.getDate() + RESCHEDULE_DAYS);
+    return { startKey, endKey, oldEnd, start: atMinute(now, randomBetween(START_MINUTES)), end: atMinute(later, randomBetween(END_MINUTES)) };
+  }
 
   // Climb to the parents of every item, then walk down through all children, grandchildren and so on.
   async function loadTree(items) {
@@ -171,13 +199,14 @@
     return { total, elapsed };
   }
 
-  function buildBrief(item, sched, existing, hierarchy) {
+  function buildBrief(item, sched, existing, hierarchy, resched) {
     const f = item.fields;
     const desc = strip(f['System.Description']);
     const lines = [`Work item type: ${f['System.WorkItemType']}`, `Title: ${f['System.Title']}`];
     if (desc) lines.push(`Existing description: ${desc.slice(0, 1500)}`);
     lines.push(...hierarchy);
     if (sched) lines.push(`Schedule: ${sched.total} day(s) planned, ${sched.elapsed} day(s) elapsed. Today is ${new Date().toDateString()}.`);
+    if (resched) lines.push(`The previous planned end date (${fmt(resched.oldEnd)}) has passed, so the work is rescheduled to ${fmt(resched.start)} - ${fmt(resched.end)}. Mention the new target date.`);
     if (existing.length) lines.push(`Existing discussion (do not repeat): ${existing.join(' | ')}`);
     return lines.join('\n');
   }
@@ -230,6 +259,7 @@
     B('apply').disabled = busy || !n;
     B('apply').textContent = n ? `Apply selected (${n})` : 'Apply selected';
     refreshWeb();
+    B('filters').hidden = !results.length;
   };
   const setBusy = (value) => {
     busy = value;
@@ -247,6 +277,7 @@
   function itemNode(r) {
     const details = el('details', `item ${r.state}`);
     details.style.marginLeft = `${r.depth * 14}px`;
+    details.hidden = !matches(r);
     const summary = el('summary');
     if (r.state === 'context') {
       summary.append(el('span', 'cbspace'));
@@ -265,7 +296,9 @@
     const st = el('span', 'st');
     if (r.state === 'drafting') st.append(el('span', 'mini'));
     st.append(STATE_LABEL[r.state]);
-    summary.append(el('span', 'tag', r.type), el('span', 'ititle', `#${r.id} ${r.title}`), st);
+    summary.append(el('span', 'tag', r.type));
+    if (r.overdue) summary.append(el('span', 'tag warn', 'Overdue'));
+    summary.append(el('span', 'ititle', `#${r.id} ${r.title}`), st);
     const gen = el('div', 'gen');
     if (r.state === 'context') gen.append(el('div', '', 'Not part of your scan. Used only as context for its parent and children.'));
     if (r.state === 'queued') gen.append(el('div', '', 'Waiting to be drafted.'));
@@ -273,6 +306,7 @@
     if (r.gen.description) section(gen, 'Description', [r.gen.description.summary, ...r.gen.description.points]);
     if (r.gen.acceptance) section(gen, 'Acceptance criteria', r.gen.acceptance);
     if (r.gen.comment) section(gen, 'Comment', r.gen.comment);
+    if (r.newDates) section(gen, 'Planned dates', [`Start: ${fmt(r.newDates.start)}`, `End: ${fmt(r.newDates.end)} (was ${fmt(r.newDates.oldEnd)})`]);
     details.append(summary, gen);
     return details;
   }
@@ -284,9 +318,31 @@
     r.node = node;
   }
 
+  function matches(r) {
+    if (r.state === 'context') return filter.type === 'all' && filter.status === 'all' && !filter.q;
+    if (filter.type !== 'all' && r.type !== filter.type) return false;
+    if (filter.status === 'ready' && r.state !== 'ready') return false;
+    if (filter.status === 'failed' && r.state !== 'failed') return false;
+    if (filter.status === 'overdue' && !r.overdue) return false;
+    if (filter.status === 'selected' && !(r.on && r.state === 'ready')) return false;
+    return !filter.q || `#${r.id} ${r.title}`.toLowerCase().includes(filter.q);
+  }
+
+  function applyFilter() {
+    rows.forEach((r) => r.node && (r.node.hidden = !matches(r)));
+    B('fcount').textContent = `${results.filter(matches).length} of ${results.length} shown`;
+  }
+
+  function buildTypeOptions() {
+    const types = [...new Set(results.map((r) => r.type))];
+    B('ftype').replaceChildren(new Option('All types', 'all'), ...types.map((t) => new Option(t, t)));
+    B('ftype').value = filter.type;
+  }
+
   function render() {
     rows.forEach((r) => (r.node = itemNode(r)));
     B('list').replaceChildren(...rows.map((r) => r.node));
+    applyFilter();
     updateApply();
   }
 
@@ -295,6 +351,7 @@
     const isStory = STORY_TYPES.includes(f['System.WorkItemType']);
     const hasDesc = !!strip(f['System.Description']);
     const hasAc = !!strip(f[AC_FIELD]);
+    const newDates = overdueDates(f);
     return {
       id: item.id,
       item,
@@ -305,6 +362,8 @@
       isStory,
       needs: { description: !hasDesc, acceptance: isStory ? !hasAc : !hasDesc, comment: true },
       state: 'queued',
+      overdue: !!newDates,
+      newDates: resetDates ? newDates : null,
       on: false,
       gen: {},
     };
@@ -318,7 +377,8 @@
       refreshRow(r);
     };
     finish({ state: 'drafting' });
-    r.brief = buildBrief(r.item, schedule(r.item.fields), await recentComments(r.item), hierarchyContext(r.item, tree, generated));
+    const sched = r.newDates ? { total: RESCHEDULE_DAYS, elapsed: 0 } : schedule(r.item.fields);
+    r.brief = buildBrief(r.item, sched, await recentComments(r.item), hierarchyContext(r.item, tree, generated), r.newDates);
     r.keys = keysSpec(r.needs);
     let text;
     try {
@@ -334,7 +394,7 @@
       const gen = cleanResult(parseJson(text), r.needs);
       if (!Object.keys(gen).length) throw new Error('Gemini returned nothing usable.');
       if (gen.description) generated.set(r.id, [gen.description.summary, ...gen.description.points].join(' '));
-      finish({ gen, state: 'ready', on: true });
+      finish({ gen, state: 'ready', on: false });
     } catch (e) {
       finish({ error: e.message, state: 'failed', on: false });
     }
@@ -344,6 +404,11 @@
     scanning = true;
     cancelled = false;
     apiError = '';
+    resetDates = B('resetdates').checked;
+    B('resetdates').disabled = true;
+    filter = { type: 'all', status: 'all', q: '' };
+    B('fstatus').value = 'all';
+    B('fsearch').value = '';
     rows = [];
     results = [];
     B('list').replaceChildren();
@@ -364,6 +429,7 @@
       const scoped = new Set(items.map((i) => i.id));
       rows = tree.order.map(({ id, depth }) => (scoped.has(id) ? makeEntry(tree.byId.get(id), depth) : contextRow(tree.byId.get(id), depth)));
       results = rows.filter((r) => r.state !== 'context');
+      buildTypeOptions();
       render();
       const generated = new Map();
       let finished = 0;
@@ -391,6 +457,7 @@
       setStatus(e.message);
     } finally {
       scanning = false;
+      B('resetdates').disabled = false;
       B('scan').textContent = 'Scan my items';
       B('scan').classList.remove('stop');
       setBusy(false);
@@ -434,7 +501,7 @@
     for (const r of results.filter(canWeb)) {
       const gen = reply[String(r.id)] ? cleanResult(reply[String(r.id)], r.needs) : {};
       if (!Object.keys(gen).length) continue;
-      Object.assign(r, { gen, error: null, state: 'ready', on: true });
+      Object.assign(r, { gen, error: null, state: 'ready', on: false });
       loaded++;
     }
     B('reply').value = '';
@@ -453,6 +520,10 @@
       try {
         const ops = [];
         const g = r.gen;
+        if (r.newDates) {
+          const nd = r.newDates;
+          ops.push({ op: 'add', path: `/fields/${nd.startKey}`, value: nd.start.toISOString() }, { op: 'add', path: `/fields/${nd.endKey}`, value: nd.end.toISOString() });
+        }
         if (g.description) {
           let html = `<div>${esc(g.description.summary)}</div>${ul(g.description.points)}`;
           if (!r.isStory && g.acceptance) html += `<div><b>Acceptance criteria</b></div>${ul(g.acceptance)}`;
@@ -495,6 +566,26 @@
     } else {
       scan();
     }
+  };
+  B('ftype').onchange = () => {
+    filter.type = B('ftype').value;
+    applyFilter();
+  };
+  B('fstatus').onchange = () => {
+    filter.status = B('fstatus').value;
+    applyFilter();
+  };
+  B('fsearch').oninput = () => {
+    filter.q = B('fsearch').value.trim().toLowerCase();
+    applyFilter();
+  };
+  B('selshown').onclick = () => {
+    results.filter((r) => r.state === 'ready' && matches(r)).forEach((r) => (r.on = true));
+    render();
+  };
+  B('selnone').onclick = () => {
+    results.forEach((r) => (r.on = false));
+    render();
   };
   B('apply').onclick = apply;
 })();

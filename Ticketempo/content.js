@@ -132,7 +132,7 @@
       .grid > div{min-width:0}
       .lbl{display:block;font-size:12px;color:#605e5c;margin-bottom:4px}
       .stepper{display:flex;gap:4px}
-      select,input[type=date],input[type=password]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
+      select,input[type=date],input[type=password],input[type=search]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
       .step{width:28px;height:30px;flex:none;padding:0;border:1px solid #c8c6c4;background:#faf9f8;border-radius:4px;font-size:16px;line-height:1;cursor:pointer}
       .step:hover{background:#edebe9}
       .chips{display:flex;gap:6px;margin-bottom:8px}
@@ -185,6 +185,12 @@
       .gen ul{margin:0;padding-left:18px}
       .gen .err{color:#a4262c}
       .item.done{opacity:.6}
+      .opt{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px}
+      .opt input{width:16px;height:16px;margin:0;accent-color:#0078d4}
+      .filters{display:flex;flex-direction:column;gap:6px;position:sticky;top:-14px;z-index:1;margin:0 0 10px;padding:14px 0 6px;background:#fff}
+      .two{display:flex;gap:8px;align-items:center}
+      .fc{margin-left:auto;font-size:11px;color:#605e5c}
+      .tag.warn{background:#fff4ce;color:#8a5a00}
       .item.queued,.item.stopped{opacity:.75}
       .item.context{background:#faf9f8;color:#605e5c}
       .cbspace{width:16px;flex:none}
@@ -233,7 +239,16 @@
           <div class="body">
             <div class="links"><button class="link" data-b="testkey">Test key</button><button class="link danger" data-b="delkey">Delete saved API key</button></div>
             <p class="hint">Reads every Active work item assigned to you, then follows each one up to its parents and down through its children and grandchildren, and drafts content with Gemini. Nothing is written until you press Apply.</p>
+            <label class="opt"><input type="checkbox" data-b="resetdates" checked> Reset passed Planned End dates to today through 2 days later</label>
             <div class="statusrow"><span class="spinner"></span><p class="status" data-b="status"></p></div>
+            <div class="filters" data-b="filters" hidden>
+              <div class="two">
+                <select data-b="ftype"></select>
+                <select data-b="fstatus"><option value="all">All statuses</option><option value="ready">Ready</option><option value="overdue">Overdue dates</option><option value="selected">Selected</option><option value="failed">Failed</option></select>
+              </div>
+              <input type="search" data-b="fsearch" placeholder="Search title or #id">
+              <div class="two"><button class="link" data-b="selshown">Select all shown</button><button class="link" data-b="selnone">Clear selection</button><span class="fc" data-b="fcount"></span></div>
+            </div>
             <div data-b="list"></div>
             <div class="webbox" data-b="webbox" hidden>
               <p class="hint" data-b="webmsg"></p>
