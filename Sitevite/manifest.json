@@ -5,6 +5,7 @@
   "description": "Passive and safe active security health check for your own deployed website (Netlify and others). Scores the site out of 100.",
   "permissions": ["activeTab", "scripting", "webRequest", "storage"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "host_permissions": ["https://text.pollinations.ai/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": {
     "default_title": "sitevite",

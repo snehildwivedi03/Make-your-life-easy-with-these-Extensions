@@ -159,6 +159,9 @@ async function init() {
   $('#origin').textContent = origin;
 
   $('#scan').addEventListener('click', startScan);
+  $('#open').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL(`report.html?origin=${encodeURIComponent(origin)}`) });
+  });
   $('#copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText(textReport(report));
     $('#copy').textContent = 'Copied';

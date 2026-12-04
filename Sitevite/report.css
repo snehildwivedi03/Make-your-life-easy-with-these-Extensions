@@ -1,0 +1,87 @@
+:root {
+  --bg: #000;
+  --panel: #0c0c0c;
+  --line: #262626;
+  --text: #f2f2f2;
+  --grey: #a0a0a0;
+  --dim: #666;
+  --sans: "Segoe UI", system-ui, sans-serif;
+  --serif: Georgia, "Times New Roman", serif;
+}
+
+* { box-sizing: border-box; border-radius: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 17px/1.7 var(--serif); }
+
+article { max-width: 740px; margin: 0 auto; padding: 24px 24px 80px; }
+
+.mast { display: flex; justify-content: space-between; align-items: center; padding-bottom: 16px; border-bottom: 1px solid var(--line); font-family: var(--sans); }
+.mark { display: flex; align-items: center; gap: 10px; }
+.mark img { width: 28px; height: 28px; border-radius: 50%; }
+.brand { font-weight: 700; letter-spacing: 0.04em; }
+.actions { display: flex; gap: 8px; }
+
+button {
+  font: 600 12px var(--sans); padding: 7px 12px; cursor: pointer;
+  background: transparent; color: var(--text); border: 1px solid #3a3a3a;
+}
+button:hover:not(:disabled) { border-color: var(--text); }
+button:disabled { color: var(--dim); cursor: default; }
+button.small { margin-top: 6px; }
+
+.hero {
+  margin-top: 28px; padding: 32px 28px; border: 1px solid var(--line);
+  background: linear-gradient(180deg, #1a1a1a 0%, #000 100%);
+}
+.eyebrow { display: flex; justify-content: space-between; margin: 0 0 18px; font: 11px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--grey); }
+h1 { margin: 0 0 10px; font-size: 38px; line-height: 1.2; letter-spacing: -0.01em; }
+.site { margin: 0 0 22px; font: 14px var(--sans); color: var(--grey); word-break: break-all; }
+.scoreline { display: flex; align-items: baseline; gap: 6px; margin-bottom: 18px; font-family: var(--sans); }
+.num { font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+.of { font-size: 20px; color: var(--dim); }
+.label { margin-left: 14px; font-size: 18px; font-weight: 600; }
+.lead { margin: 0; font-size: 19px; color: #e0e0e0; }
+.note { margin: 12px 0 0; font: 12px/1.5 var(--sans); color: var(--dim); }
+
+section { margin-top: 44px; }
+h2 { margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font: 600 12px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--grey); }
+h3 { margin: 0 0 6px; font-size: 22px; line-height: 1.3; }
+p { margin: 0 0 14px; }
+
+.cat { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 7px 0; font-family: var(--sans); font-size: 14px; }
+.cat .loss { color: var(--grey); font-variant-numeric: tabular-nums; }
+.cat .track { grid-column: 1 / -1; height: 2px; background: var(--line); }
+.cat .track > div { height: 100%; background: var(--text); }
+
+.group { margin-bottom: 14px; }
+.group .gname { font: 600 11px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+ul { margin: 0; padding-left: 20px; }
+li { margin-bottom: 3px; color: #d6d6d6; }
+
+.issue { margin-bottom: 34px; padding-left: 18px; border-left: 2px solid var(--line); }
+.issue.critical, .issue.high { border-left-color: var(--text); }
+.issue.medium { border-left-color: #8a8a8a; }
+.sev { font: 700 11px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--grey); margin-bottom: 4px; }
+.issue.critical .sev, .issue.high .sev { color: var(--text); }
+.field { margin-bottom: 10px; }
+.field .k { font: 600 11px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.field .v { color: #d6d6d6; word-break: break-word; }
+.field .v.fixv { color: var(--text); }
+
+pre {
+  margin: 4px 0 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line);
+  font: 13px/1.55 Consolas, monospace; color: var(--text); white-space: pre-wrap; word-break: break-all;
+}
+
+@media print {
+  html, body { background: #fff; color: #000; }
+  .actions, button { display: none !important; }
+  .hero { background: #fff; border-color: #bbb; }
+  .lead, li, .field .v, .site { color: #222; }
+  .num, h1, h3, .label { color: #000; }
+  .of, .note, .eyebrow, h2, .k, .gname { color: #555; }
+  pre { background: #f4f4f4; color: #000; border-color: #ccc; }
+  .issue, .issue.critical, .issue.high, .issue.medium { border-left-color: #000; }
+  .cat .track { background: #ddd; } .cat .track > div { background: #000; }
+  .issue { break-inside: avoid; }
+}

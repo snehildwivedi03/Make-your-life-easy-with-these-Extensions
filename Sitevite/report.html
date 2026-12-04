@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Website security report - sitevite</title>
+  <link rel="stylesheet" href="report.css">
+</head>
+<body>
+  <article>
+    <div class="mast">
+      <div class="mark"><img src="icons/icon48.png" alt=""><span class="brand">sitevite</span></div>
+      <div class="actions">
+        <button id="print" type="button">Save as PDF</button>
+        <button id="copy" type="button">Copy as text</button>
+        <button id="regen" type="button">Rewrite summary</button>
+      </div>
+    </div>
+
+    <div id="empty" hidden>
+      <h1>No report yet</h1>
+      <p class="lead">Open the site in a tab, run a scan from the sitevite popup, then open the report again.</p>
+    </div>
+
+    <div id="doc" hidden>
+      <header class="hero">
+        <p class="eyebrow"><span>Website security health report</span><span id="date"></span></p>
+        <h1 id="headline"></h1>
+        <p class="site" id="site"></p>
+        <div class="scoreline">
+          <span class="num" id="score"></span><span class="of">/100</span>
+          <span class="label" id="label"></span>
+        </div>
+        <p class="lead" id="summary"></p>
+        <p class="note" id="aistate"></p>
+      </header>
+
+      <section>
+        <h2>The numbers at a glance</h2>
+        <div id="cats"></div>
+        <p class="note" id="cap"></p>
+      </section>
+
+      <section>
+        <h2>What is going right</h2>
+        <p id="strengths"></p>
+        <div id="rights"></div>
+      </section>
+
+      <section>
+        <h2>What went wrong</h2>
+        <div id="wrongs"></div>
+      </section>
+
+      <section id="fixsec" hidden>
+        <h2>The quick fix</h2>
+        <p id="fixintro"></p>
+        <pre id="fixcode"></pre>
+        <button id="copyfix" type="button" class="small">Copy snippet</button>
+      </section>
+
+      <section id="notesec" hidden>
+        <h2>Worth knowing</h2>
+        <div id="infos"></div>
+      </section>
+
+      <section>
+        <h2>How this report was made</h2>
+        <p id="method"></p>
+        <p>Every site starts at 100. Each issue removes points by severity: critical 30, high 15, medium 7, low 2. A critical issue caps the score at 40 and a high issue caps it at 70.</p>
+        <p class="note">This is an automated, non-intrusive check of what any visitor can see and request. It is not a full penetration test and does not replace one.</p>
+      </section>
+    </div>
+  </article>
+  <script src="report.js"></script>
+</body>
+</html>

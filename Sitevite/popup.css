@@ -46,7 +46,8 @@ button {
 button.primary { background: var(--text); color: var(--bg); }
 button.primary:hover:not(:disabled) { background: var(--bg); color: var(--text); }
 button.primary:disabled { background: #2a2a2a; border-color: #2a2a2a; color: var(--dim); cursor: default; }
-button.ghost { margin-top: 18px; background: transparent; color: var(--text); border-color: #3a3a3a; }
+#open { margin-top: 18px; }
+button.ghost { margin-top: 8px; background: transparent; color: var(--text); border-color: #3a3a3a; }
 button.ghost:hover { border-color: var(--text); }
 
 .status { margin-top: 12px; }
