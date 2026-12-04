@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deveeting</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup">
+  <div id="bg" aria-hidden="true"></div>
+  <div class="shell">
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">&gt;_</span>
+        <h1>Deveeting</h1>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="icon" type="button" aria-label="Refresh events" title="Refresh">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button id="expand" class="icon" type="button" aria-label="Open in a full tab" title="Open in a tab">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="search">
+      <svg class="pin" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      <input id="q" type="text" autocomplete="off" spellcheck="false" placeholder="Any city, state or country" role="combobox" aria-expanded="false" aria-controls="sug" aria-label="Location">
+      <button id="clear" class="clear" type="button" aria-label="Clear location" hidden>&times;</button>
+      <ul id="sug" class="sug" role="listbox" hidden></ul>
+    </div>
+
+    <nav id="chips" class="chips" aria-label="Quick locations"></nav>
+
+    <div class="filters">
+      <div id="mode" class="seg" role="radiogroup" aria-label="Event mode">
+        <button type="button" role="radio" data-v="any">Any</button>
+        <button type="button" role="radio" data-v="offline">In-person</button>
+        <button type="button" role="radio" data-v="online">Online</button>
+      </div>
+      <div class="selects">
+        <select id="date" aria-label="Date range">
+          <option value="any">Any date</option>
+          <option value="today">Today</option>
+          <option value="week">Next 7 days</option>
+          <option value="month">Next 30 days</option>
+        </select>
+        <select id="sort" aria-label="Sort order">
+          <option value="soon">Soonest</option>
+          <option value="new">Newest first</option>
+          <option value="deadline">Deadline</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="kinds" class="kinds" role="radiogroup" aria-label="Event type">
+      <button type="button" role="radio" data-v="all">All</button>
+      <button type="button" role="radio" data-v="tech">Tech</button>
+      <button type="button" role="radio" data-v="hack">Hackathons</button>
+      <button type="button" role="radio" data-v="free">Freebies</button>
+      <button type="button" role="radio" data-v="other">Other</button>
+      <span id="count" class="count" aria-live="polite"></span>
+    </div>
+
+    <main id="list" class="list"></main>
+    <footer id="foot" class="foot"></footer>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

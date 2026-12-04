@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Deveeting",
+  "version": "1.0.0",
+  "description": "Find free developer meetups, hackathons and online events in India or any city, plus the ones with swag, food and credits.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://api.luma.com/*",
+    "https://api.devfolio.co/*",
+    "https://devpost.com/*",
+    "https://www.hackerearth.com/*",
+    "https://gdg.community.dev/*",
+    "https://geocoding-api.open-meteo.com/*"
+  ],
+  "action": {
+    "default_title": "Deveeting",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
+  },
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+}
