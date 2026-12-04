@@ -5,7 +5,9 @@
 
   const STATE = 'Active';
   const STORY_TYPES = ['User Story', 'Product Backlog Item'];
+  const TYPE_CHOICES = ['Task', 'User Story', 'Feature', 'Bug', 'Epic'];
   const AC_FIELD = 'Microsoft.VSTS.Common.AcceptanceCriteria';
+  const SIMPLE_TAGS = new Set(['div', 'p', 'br', 'b', 'i', 'u', 'em', 'strong', 'span', 'ul', 'ol', 'li']);
   const BATCH = 200;
   const CONCURRENCY = 2;
   const DAY = 86400000;
@@ -21,7 +23,7 @@
   const START_MINUTES = [9 * 60, 12 * 60 - 1];
   const END_MINUTES = [16 * 60, 19 * 60 - 1];
   const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text.';
-  const STATE_LABEL = { queued: 'Queued', drafting: 'Drafting', ready: 'Ready', failed: 'Failed', done: 'Done', stopped: 'Stopped', context: 'Context' };
+  const STATE_LABEL = { queued: 'Queued', drafting: 'Drafting', ready: 'Ready', failed: 'Failed', done: 'Done', stopped: 'Stopped', skipped: 'Skipped', context: 'Context' };
 
   let rows = [];
   let results = [];
@@ -29,7 +31,8 @@
   let scanning = false;
   let cancelled = false;
   let apiError = '';
-  let resetDates = true;
+  let myId = '';
+  let opts = { types: new Set(['Task']), polish: true, fill: false, newComment: false, reset: true };
   let filter = { type: 'all', status: 'all', q: '' };
 
   const B = (name) => root.querySelector(`[data-b=${name}]`);
@@ -45,6 +48,18 @@
     return e;
   };
 
+  // Comments are HTML; keep line breaks so the model sees the layout, and rebuild simple HTML on the way back.
+  function commentText(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+    doc.querySelectorAll('div,p,li').forEach((n) => n.append('\n'));
+    return (doc.body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  }
+  const commentHtml = (text) => text.split('\n').map((l) => `<div>${esc(l)}</div>`).join('');
+  // Mentions, links and images would be lost in a plain-text rewrite, so those comments are never touched.
+  const isSimpleHtml = (html) => [...html.matchAll(/<\/?([a-z0-9]+)/gi)].every((m) => SIMPLE_TAGS.has(m[1].toLowerCase()));
+  const sameText = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
   function context() {
     const seg = location.pathname.split('/').filter(Boolean);
     const isDev = location.hostname === 'dev.azure.com';
@@ -53,10 +68,10 @@
     return { orgBase, project };
   }
 
-  async function ado(path, { method = 'GET', body, type = 'application/json', project } = {}) {
+  async function ado(path, { method = 'GET', body, type = 'application/json', project, org } = {}) {
     const ctx = context();
     const proj = project || ctx.project;
-    const base = proj ? `${ctx.orgBase}/${encodeURIComponent(proj)}` : ctx.orgBase;
+    const base = !org && proj ? `${ctx.orgBase}/${encodeURIComponent(proj)}` : ctx.orgBase;
     const res = await fetch(`${base}/_apis/${path}`, {
       method,
       credentials: 'same-origin',
@@ -65,6 +80,15 @@
     });
     if (!res.ok) throw new Error(`Azure DevOps ${res.status} ${res.statusText}`);
     return res.json();
+  }
+
+  async function loadMyId() {
+    try {
+      const data = await ado('connectionData?api-version=7.1-preview', { org: true });
+      myId = String(data.authenticatedUser.id).toLowerCase();
+    } catch {
+      myId = '';
+    }
   }
 
   async function fetchMyItems() {
@@ -86,7 +110,8 @@
   }
 
   const relIds = (item, rel) => (item.relations || []).filter((r) => r.rel === rel).map((r) => Number(r.url.split('/').pop()));
-  const tierOf = (item) => TIER[item.fields['System.WorkItemType']] ?? 2;
+  const typeOf = (item) => item.fields['System.WorkItemType'];
+  const tierOf = (item) => TIER[typeOf(item)] ?? 2;
 
   // Same format and locale as the ADS date picker, e.g. "12/1/2026 9:00 AM".
   const fmt = (d) => d.toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(',', '').replace(/\u202f/g, ' ');
@@ -152,10 +177,10 @@
 
   function hierarchyContext(item, tree, generated) {
     const { byId, children } = tree;
-    const kind = (n) => `${n.fields['System.WorkItemType']} "${n.fields['System.Title']}"`;
+    const kind = (n) => `${typeOf(n)} "${n.fields['System.Title']}"`;
     const describe = (n) => {
       const d = strip(n.fields['System.Description']) || generated.get(n.id) || '';
-      return `${n.fields['System.WorkItemType']} #${n.id} "${n.fields['System.Title']}"${d ? ` - ${d.slice(0, 300)}` : ''}`;
+      return `${typeOf(n)} #${n.id} "${n.fields['System.Title']}"${d ? ` - ${d.slice(0, 300)}` : ''}`;
     };
     const lines = [];
     let cur = item;
@@ -185,6 +210,15 @@
     }
   }
 
+  async function lastComment(item) {
+    try {
+      const { comments } = await ado(`wit/workItems/${item.id}/comments?$top=1&order=desc&api-version=7.1-preview.4`, { project: item.fields['System.TeamProject'] });
+      return comments[0] || null;
+    } catch {
+      return null;
+    }
+  }
+
   // Planned start/end are custom fields, so match them by name.
   function schedule(fields) {
     const find = (suffix) => {
@@ -199,15 +233,19 @@
     return { total, elapsed };
   }
 
-  function buildBrief(item, sched, existing, hierarchy, resched) {
+  function buildBrief(item, sched, existing, hierarchy, resched, polishText) {
     const f = item.fields;
     const desc = strip(f['System.Description']);
-    const lines = [`Work item type: ${f['System.WorkItemType']}`, `Title: ${f['System.Title']}`];
+    const lines = [`Work item type: ${typeOf(item)}`, `Title: ${f['System.Title']}`];
     if (desc) lines.push(`Existing description: ${desc.slice(0, 1500)}`);
     lines.push(...hierarchy);
     if (sched) lines.push(`Schedule: ${sched.total} day(s) planned, ${sched.elapsed} day(s) elapsed. Today is ${new Date().toDateString()}.`);
     if (resched) lines.push(`The previous planned end date (${fmt(resched.oldEnd)}) has passed, so the work is rescheduled to ${fmt(resched.start)} - ${fmt(resched.end)}. Mention the new target date.`);
     if (existing.length) lines.push(`Existing discussion (do not repeat): ${existing.join(' | ')}`);
+    if (polishText) {
+      lines.push(`Last comment written by the engineer (polish only this comment):\n"""\n${polishText}\n"""`);
+      lines.push('Polish rules: keep the same meaning, facts, tone, voice and length; fix only grammar, spelling, punctuation and unclear wording; do not add information; keep #ids and links exactly as written. If the comment is already clear and correct, do not change it.');
+    }
     return lines.join('\n');
   }
 
@@ -216,6 +254,7 @@
     if (needs.description) keys.push('"description": {"summary": "one or two short sentences, max 2 lines", "points": ["max 5 short bullet points"]}');
     if (needs.acceptance) keys.push('"acceptance_criteria": ["exactly 4 testable criteria, one short sentence each"]');
     if (needs.comment) keys.push('"comment": ["2 to 3 short first-person lines for ONE new progress comment: what was done so far and what is left, matching the description (or the one you write) and how far along the schedule is, each under 25 words, different from the existing discussion"]');
+    if (needs.polish) keys.push('"polished_comment": {"changed": true or false, "text": "the corrected comment, only when changed is true"}');
     return keys.join(', ');
   }
 
@@ -243,13 +282,17 @@
     }
   }
 
-  function cleanResult(g, needs) {
+  function cleanResult(g, needs, original) {
     const out = {};
     if (needs.description && g.description) {
       out.description = { summary: String(g.description.summary || '').slice(0, 240), points: (g.description.points || []).slice(0, 5).map(String) };
     }
     if (needs.acceptance && Array.isArray(g.acceptance_criteria)) out.acceptance = g.acceptance_criteria.slice(0, 4).map(String);
     if (needs.comment && Array.isArray(g.comment)) out.comment = g.comment.slice(0, 3).map(String);
+    // Guard: an unchanged, empty or much longer rewrite means the comment is left as it is.
+    const p = needs.polish && g.polished_comment;
+    const text = p && typeof p.text === 'string' ? p.text.trim() : '';
+    if (p && p.changed === true && text && !sameText(text, original) && text.length <= original.length * 1.6 + 30) out.polish = { text };
     return out;
   }
 
@@ -266,12 +309,23 @@
     root.querySelector('.bulkpane').classList.toggle('busy', value);
     updateApply();
   };
+  const lockOptions = (value) => root.querySelectorAll('.optbox input, .optbox button').forEach((c) => (c.disabled = value));
 
   function section(parent, label, lines) {
     parent.append(el('b', '', label));
     const list = el('ul');
     lines.forEach((l) => list.append(el('li', '', l)));
     parent.append(list);
+  }
+
+  function matches(r) {
+    if (r.state === 'context') return filter.type === 'all' && filter.status === 'all' && !filter.q;
+    if (filter.type !== 'all' && r.type !== filter.type) return false;
+    if (filter.status === 'ready' && r.state !== 'ready') return false;
+    if (filter.status === 'failed' && r.state !== 'failed') return false;
+    if (filter.status === 'overdue' && !r.overdue) return false;
+    if (filter.status === 'selected' && !(r.on && r.state === 'ready')) return false;
+    return !filter.q || `#${r.id} ${r.title}`.toLowerCase().includes(filter.q);
   }
 
   function itemNode(r) {
@@ -300,12 +354,14 @@
     if (r.overdue) summary.append(el('span', 'tag warn', 'Overdue'));
     summary.append(el('span', 'ititle', `#${r.id} ${r.title}`), st);
     const gen = el('div', 'gen');
-    if (r.state === 'context') gen.append(el('div', '', 'Not part of your scan. Used only as context for its parent and children.'));
+    if (r.state === 'context') gen.append(el('div', '', 'Used only as context. Not updated.'));
     if (r.state === 'queued') gen.append(el('div', '', 'Waiting to be drafted.'));
+    if (r.note) gen.append(el('div', '', r.note));
     if (r.error) gen.append(el('div', 'err', r.error));
+    if (r.gen.polish) section(gen, 'Last comment', [`Before: ${r.last.text}`, `After: ${r.gen.polish.text}`]);
     if (r.gen.description) section(gen, 'Description', [r.gen.description.summary, ...r.gen.description.points]);
     if (r.gen.acceptance) section(gen, 'Acceptance criteria', r.gen.acceptance);
-    if (r.gen.comment) section(gen, 'Comment', r.gen.comment);
+    if (r.gen.comment) section(gen, 'New comment', r.gen.comment);
     if (r.newDates) section(gen, 'Planned dates', [`Start: ${fmt(r.newDates.start)}`, `End: ${fmt(r.newDates.end)} (was ${fmt(r.newDates.oldEnd)})`]);
     details.append(summary, gen);
     return details;
@@ -316,16 +372,6 @@
     const node = itemNode(r);
     r.node.replaceWith(node);
     r.node = node;
-  }
-
-  function matches(r) {
-    if (r.state === 'context') return filter.type === 'all' && filter.status === 'all' && !filter.q;
-    if (filter.type !== 'all' && r.type !== filter.type) return false;
-    if (filter.status === 'ready' && r.state !== 'ready') return false;
-    if (filter.status === 'failed' && r.state !== 'failed') return false;
-    if (filter.status === 'overdue' && !r.overdue) return false;
-    if (filter.status === 'selected' && !(r.on && r.state === 'ready')) return false;
-    return !filter.q || `#${r.id} ${r.title}`.toLowerCase().includes(filter.q);
   }
 
   function applyFilter() {
@@ -348,7 +394,7 @@
 
   function makeEntry(item, depth) {
     const f = item.fields;
-    const isStory = STORY_TYPES.includes(f['System.WorkItemType']);
+    const isStory = STORY_TYPES.includes(typeOf(item));
     const hasDesc = !!strip(f['System.Description']);
     const hasAc = !!strip(f[AC_FIELD]);
     const newDates = overdueDates(f);
@@ -357,19 +403,35 @@
       item,
       depth,
       title: f['System.Title'],
-      type: f['System.WorkItemType'],
+      type: typeOf(item),
       project: f['System.TeamProject'],
       isStory,
-      needs: { description: !hasDesc, acceptance: isStory ? !hasAc : !hasDesc, comment: true },
+      needs: {
+        description: opts.fill && !hasDesc,
+        acceptance: opts.fill && (isStory ? !hasAc : !hasDesc),
+        comment: opts.newComment,
+        polish: false,
+      },
       state: 'queued',
       overdue: !!newDates,
-      newDates: resetDates ? newDates : null,
+      newDates: opts.reset ? newDates : null,
       on: false,
       gen: {},
     };
   }
 
-  const contextRow = (n, depth) => ({ id: n.id, depth, title: n.fields['System.Title'], type: n.fields['System.WorkItemType'], state: 'context', gen: {} });
+  const contextRow = (n, depth) => ({ id: n.id, depth, title: n.fields['System.Title'], type: typeOf(n), state: 'context', gen: {} });
+
+  // Only the engineer's own last comment is ever polished, and only when it is plain text.
+  async function findPolishTarget(item) {
+    const last = await lastComment(item);
+    if (!last) return { note: 'No comments yet, so there is nothing to polish.' };
+    if (!myId) return { note: 'Could not tell who you are, so the last comment was left alone.' };
+    if (String(last.createdBy?.id || '').toLowerCase() !== myId) return { note: `The last comment is by ${last.createdBy?.displayName || 'someone else'}, so it was left alone.` };
+    if (!isSimpleHtml(last.text)) return { note: 'The last comment has mentions, links or images, so it was left alone.' };
+    const text = commentText(last.text);
+    return text ? { last: { id: last.id, html: last.text, text } } : { note: 'The last comment is empty.' };
+  }
 
   async function draft(r, tree, generated) {
     const finish = (patch) => {
@@ -377,9 +439,23 @@
       refreshRow(r);
     };
     finish({ state: 'drafting' });
+    if (opts.polish) {
+      const target = await findPolishTarget(r.item);
+      if (target.last) {
+        r.needs.polish = true;
+        r.last = target.last;
+      } else {
+        r.note = target.note;
+      }
+    }
+    const n = r.needs;
+    if (!n.description && !n.acceptance && !n.comment && !n.polish) {
+      return r.newDates ? finish({ state: 'ready' }) : finish({ state: 'skipped', note: r.note || 'Nothing to update for this item.' });
+    }
     const sched = r.newDates ? { total: RESCHEDULE_DAYS, elapsed: 0 } : schedule(r.item.fields);
-    r.brief = buildBrief(r.item, sched, await recentComments(r.item), hierarchyContext(r.item, tree, generated), r.newDates);
-    r.keys = keysSpec(r.needs);
+    const existing = n.comment ? await recentComments(r.item) : [];
+    r.brief = buildBrief(r.item, sched, existing, hierarchyContext(r.item, tree, generated), r.newDates, n.polish ? r.last.text : '');
+    r.keys = keysSpec(n);
     let text;
     try {
       // After the first API failure the rest are skipped so the Gemini website fallback can take them in one go.
@@ -391,21 +467,35 @@
       return finish({ error: e.message, state: 'failed', on: false });
     }
     try {
-      const gen = cleanResult(parseJson(text), r.needs);
-      if (!Object.keys(gen).length) throw new Error('Gemini returned nothing usable.');
+      const gen = cleanResult(parseJson(text), n, r.last ? r.last.text : '');
       if (gen.description) generated.set(r.id, [gen.description.summary, ...gen.description.points].join(' '));
+      if (!Object.keys(gen).length && !r.newDates) {
+        if (n.description || n.acceptance || n.comment) throw new Error('Gemini returned nothing usable.');
+        return finish({ state: 'skipped', note: 'The last comment is already fine, so it was not changed.' });
+      }
       finish({ gen, state: 'ready', on: false });
     } catch (e) {
       finish({ error: e.message, state: 'failed', on: false });
     }
   }
 
+  function readOptions() {
+    opts = {
+      types: new Set([...root.querySelectorAll('[data-type].on')].map((c) => c.dataset.type)),
+      polish: B('polish').checked,
+      fill: B('fill').checked,
+      newComment: B('newcomment').checked,
+      reset: B('resetdates').checked,
+    };
+  }
+
   async function scan() {
+    readOptions();
+    if (!opts.types.size) return setStatus('Pick at least one type to update.');
     scanning = true;
     cancelled = false;
     apiError = '';
-    resetDates = B('resetdates').checked;
-    B('resetdates').disabled = true;
+    lockOptions(true);
     filter = { type: 'all', status: 'all', q: '' };
     B('fstatus').value = 'all';
     B('fsearch').value = '';
@@ -417,8 +507,9 @@
     setBusy(true);
     try {
       setStatus('Loading your active items...');
-      const items = await fetchMyItems();
-      if (!items.length) return setStatus('No active work items are assigned to you.');
+      const [items] = await Promise.all([fetchMyItems(), loadMyId()]);
+      const picked = items.filter((i) => opts.types.has(typeOf(i)));
+      if (!picked.length) return setStatus(`No Active ${[...opts.types].join(' / ')} items are assigned to you.`);
       setStatus('Mapping parents and children...');
       const tree = await loadTree(items).catch(() => ({
         byId: new Map(items.map((i) => [i.id, i])),
@@ -426,7 +517,7 @@
         order: items.map((i) => ({ id: i.id, depth: 0 })),
       }));
       if (cancelled) return setStatus('Scan stopped.');
-      const scoped = new Set(items.map((i) => i.id));
+      const scoped = new Set(picked.map((i) => i.id));
       rows = tree.order.map(({ id, depth }) => (scoped.has(id) ? makeEntry(tree.byId.get(id), depth) : contextRow(tree.byId.get(id), depth)));
       results = rows.filter((r) => r.state !== 'context');
       buildTypeOptions();
@@ -439,8 +530,8 @@
         const worker = async () => {
           while (!cancelled && next < queue.length) {
             await draft(queue[next++], tree, generated);
-            setStatus(`Drafted ${++finished} of ${results.length}...`);
-            if (!apiError) await sleep(500);
+            setStatus(`Checked ${++finished} of ${results.length}...`);
+            if (!apiError) await sleep(300);
           }
         };
         await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -450,14 +541,14 @@
         refreshRow(r);
       });
       const ready = results.filter((r) => r.state === 'ready').length;
-      if (cancelled) setStatus(`Scan stopped. ${ready} draft(s) ready.`);
+      if (cancelled) setStatus(`Scan stopped. ${ready} item(s) ready.`);
       else if (apiError) setStatus(`Gemini API failed: ${apiError}`);
-      else setStatus(`Review the drafts, then press Apply. ${ready} draft(s) ready.`);
+      else setStatus(`Tick the items to update, then press Apply. ${ready} item(s) ready.`);
     } catch (e) {
       setStatus(e.message);
     } finally {
       scanning = false;
-      B('resetdates').disabled = false;
+      lockOptions(false);
       B('scan').textContent = 'Scan my items';
       B('scan').classList.remove('stop');
       setBusy(false);
@@ -499,27 +590,37 @@
     }
     let loaded = 0;
     for (const r of results.filter(canWeb)) {
-      const gen = reply[String(r.id)] ? cleanResult(reply[String(r.id)], r.needs) : {};
-      if (!Object.keys(gen).length) continue;
-      Object.assign(r, { gen, error: null, state: 'ready', on: false });
-      loaded++;
+      if (!reply[String(r.id)]) continue;
+      const gen = cleanResult(reply[String(r.id)], r.needs, r.last ? r.last.text : '');
+      if (Object.keys(gen).length) {
+        Object.assign(r, { gen, error: null, state: 'ready', on: false });
+        loaded++;
+      } else if (r.needs.polish && !r.needs.description && !r.needs.acceptance && !r.needs.comment) {
+        Object.assign(r, { error: null, state: 'skipped', note: 'The last comment is already fine, so it was not changed.' });
+      }
     }
     B('reply').value = '';
     B('webstep').hidden = true;
     render();
-    setStatus(`Loaded ${loaded} draft(s) from Gemini. Review them, then press Apply.`);
+    setStatus(`Loaded ${loaded} draft(s) from Gemini. Tick the items to update, then press Apply.`);
   };
 
   async function apply() {
     const chosen = results.filter((r) => r.on && r.state === 'ready');
     B('scan').disabled = true;
+    lockOptions(true);
     setBusy(true);
     let ok = 0;
     for (const [i, r] of chosen.entries()) {
       setStatus(`Updating ${i + 1} of ${chosen.length}...`);
       try {
-        const ops = [];
         const g = r.gen;
+        if (g.polish) {
+          // Guard: if a newer comment appeared since the scan, do nothing for this item.
+          const latest = await lastComment(r.item);
+          if (!latest || latest.id !== r.last.id || latest.text !== r.last.html) throw new Error('The last comment changed since the scan. Scan again before updating.');
+        }
+        const ops = [];
         if (r.newDates) {
           const nd = r.newDates;
           ops.push({ op: 'add', path: `/fields/${nd.startKey}`, value: nd.start.toISOString() }, { op: 'add', path: `/fields/${nd.endKey}`, value: nd.end.toISOString() });
@@ -532,6 +633,7 @@
         if (r.isStory && g.acceptance) ops.push({ op: 'add', path: `/fields/${AC_FIELD}`, value: ul(g.acceptance) });
         if (ops.length) await ado(`wit/workitems/${r.id}?api-version=7.1`, { method: 'PATCH', type: 'application/json-patch+json', body: ops, project: r.project });
         if (g.comment) await ado(`wit/workItems/${r.id}/comments?api-version=7.1-preview.4`, { method: 'POST', body: { text: ul(g.comment) }, project: r.project });
+        if (g.polish) await ado(`wit/workItems/${r.id}/comments/${r.last.id}?api-version=7.1-preview.4`, { method: 'PATCH', body: { text: commentHtml(g.polish.text) }, project: r.project });
         r.state = 'done';
         ok++;
       } catch (e) {
@@ -540,8 +642,16 @@
     }
     setStatus(`Updated ${ok} of ${chosen.length} item(s). Refresh the page to see the changes.`);
     B('scan').disabled = false;
+    lockOptions(false);
     setBusy(false);
     render();
+  }
+
+  for (const type of TYPE_CHOICES) {
+    const chip = el('button', `chip${opts.types.has(type) ? ' on' : ''}`, type);
+    chip.dataset.type = type;
+    chip.onclick = () => chip.classList.toggle('on');
+    B('types').append(chip);
   }
 
   B('delkey').onclick = async () => {

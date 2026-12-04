@@ -185,6 +185,9 @@
       .gen ul{margin:0;padding-left:18px}
       .gen .err{color:#a4262c}
       .item.done{opacity:.6}
+      .item.skipped{opacity:.75}
+      .optbox{margin-bottom:4px}
+      .optbox .chips{flex-wrap:wrap}
       .opt{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px}
       .opt input{width:16px;height:16px;margin:0;accent-color:#0078d4}
       .filters{display:flex;flex-direction:column;gap:6px;position:sticky;top:-14px;z-index:1;margin:0 0 10px;padding:14px 0 6px;background:#fff}
@@ -238,8 +241,15 @@
         <div class="bulkpane">
           <div class="body">
             <div class="links"><button class="link" data-b="testkey">Test key</button><button class="link danger" data-b="delkey">Delete saved API key</button></div>
-            <p class="hint">Reads every Active work item assigned to you, then follows each one up to its parents and down through its children and grandchildren, and drafts content with Gemini. Nothing is written until you press Apply.</p>
-            <label class="opt"><input type="checkbox" data-b="resetdates" checked> Reset passed Planned End dates to today through 2 days later</label>
+            <div class="optbox">
+              <span class="lbl">Update only these types</span>
+              <div class="chips" data-b="types"></div>
+              <label class="opt"><input type="checkbox" data-b="polish" checked> Polish my last comment (left alone if it is already fine)</label>
+              <label class="opt"><input type="checkbox" data-b="fill"> Fill missing description and acceptance criteria</label>
+              <label class="opt"><input type="checkbox" data-b="newcomment"> Add a new progress comment</label>
+              <label class="opt"><input type="checkbox" data-b="resetdates" checked> Reset passed Planned End dates (today to 2 days later)</label>
+            </div>
+            <p class="hint">Reads your Active items, follows their parents and children, and drafts changes with Gemini. Nothing is written until you tick items and press Apply.</p>
             <div class="statusrow"><span class="spinner"></span><p class="status" data-b="status"></p></div>
             <div class="filters" data-b="filters" hidden>
               <div class="two">
