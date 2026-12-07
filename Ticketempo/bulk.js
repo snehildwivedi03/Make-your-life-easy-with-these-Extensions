@@ -22,7 +22,7 @@
   const RESCHEDULE_DAYS = 2;
   const START_MINUTES = [9 * 60, 12 * 60 - 1];
   const END_MINUTES = [16 * 60, 19 * 60 - 1];
-  const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text.';
+  const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text. The description and acceptance criteria describe only the work itself: never mention or name any person, @mention, team, manager or reviewer, and never write steps such as "consult with" or "get sign-off from" someone.';
   const STATE_LABEL = { queued: 'Queued', drafting: 'Drafting', ready: 'Ready', failed: 'Failed', done: 'Done', stopped: 'Stopped', skipped: 'Skipped', context: 'Context' };
 
   let rows = [];
@@ -32,7 +32,7 @@
   let cancelled = false;
   let apiError = '';
   let myId = '';
-  let opts = { types: new Set(['Task']), polish: true, fill: false, newComment: false, reset: true };
+  let opts = { types: new Set(['Task']), polish: true, fill: true, newComment: false, reset: true };
   let filter = { type: 'all', status: 'all', q: '' };
 
   const B = (name) => root.querySelector(`[data-b=${name}]`);
@@ -116,6 +116,10 @@
   // Same format and locale as the ADS date picker, e.g. "12/1/2026 9:00 AM".
   const fmt = (d) => d.toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).replace(',', '').replace(/\u202f/g, ' ');
   const atMinute = (d, m) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  // Planned dates never land on a weekend: Saturday and Sunday roll forward to Monday.
+  const workday = (d) => addDays(d, d.getDay() === 6 ? 2 : d.getDay() === 0 ? 1 : 0);
+  const mentionsPeople = (text) => /@|\bsir\b/i.test(text);
   const randomBetween = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
 
   // Planned dates are custom fields, so find them by name; derive the start key from the end key when the start is empty.
@@ -132,8 +136,9 @@
     const oldEnd = endKey ? new Date(fields[endKey]) : null;
     if (!oldEnd || isNaN(oldEnd) || oldEnd >= new Date()) return null;
     const now = new Date();
-    const later = new Date(now.getFullYear(), now.getMonth(), now.getDate() + RESCHEDULE_DAYS);
-    return { startKey, endKey, oldEnd, start: atMinute(now, randomBetween(START_MINUTES)), end: atMinute(later, randomBetween(END_MINUTES)) };
+    const startDay = workday(now);
+    const endDay = workday(addDays(startDay, RESCHEDULE_DAYS));
+    return { startKey, endKey, oldEnd, start: atMinute(startDay, randomBetween(START_MINUTES)), end: atMinute(endDay, randomBetween(END_MINUTES)) };
   }
 
   // Climb to the parents of every item, then walk down through all children, grandchildren and so on.
@@ -219,6 +224,21 @@
     }
   }
 
+  // Only some work item types have an Acceptance Criteria field; the rest get it appended to the description.
+  const acFieldCache = new Map();
+  async function typeHasAc(project, type) {
+    const key = `${project}|${type}`;
+    if (!acFieldCache.has(key)) {
+      let has = STORY_TYPES.includes(type);
+      try {
+        const { value } = await ado(`wit/workitemtypes/${encodeURIComponent(type)}/fields?api-version=7.1`, { project });
+        has = value.some((f) => f.referenceName === AC_FIELD);
+      } catch {}
+      acFieldCache.set(key, has);
+    }
+    return acFieldCache.get(key);
+  }
+
   // Planned start/end are custom fields, so match them by name.
   function schedule(fields) {
     const find = (suffix) => {
@@ -251,8 +271,8 @@
 
   function keysSpec(needs) {
     const keys = [];
-    if (needs.description) keys.push('"description": {"summary": "one or two short sentences, max 2 lines", "points": ["max 5 short bullet points"]}');
-    if (needs.acceptance) keys.push('"acceptance_criteria": ["exactly 4 testable criteria, one short sentence each"]');
+    if (needs.description) keys.push('"description": {"summary": "one or two short sentences, max 2 lines", "points": ["max 5 points, each written as \'Short label: one concise sentence\'"]}');
+    if (needs.acceptance) keys.push('"acceptance_criteria": ["exactly 4 testable criteria, each written as \'Short label: one concise sentence\'"]');
     if (needs.comment) keys.push('"comment": ["2 to 3 short first-person lines for ONE new progress comment: what was done so far and what is left, matching the description (or the one you write) and how far along the schedule is, each under 25 words, different from the existing discussion"]');
     if (needs.polish) keys.push('"polished_comment": {"changed": true or false, "text": "the corrected comment, only when changed is true"}');
     return keys.join(', ');
@@ -284,10 +304,13 @@
 
   function cleanResult(g, needs, original) {
     const out = {};
+    // Generated text must not name anyone, so mentions are stripped even if the model slips.
+    const noPeople = (lines) => lines.map(String).filter((l) => !mentionsPeople(l));
     if (needs.description && g.description) {
-      out.description = { summary: String(g.description.summary || '').slice(0, 240), points: (g.description.points || []).slice(0, 5).map(String) };
+      const summary = String(g.description.summary || '').replace(/@[\w.]+(\s+[A-Z][a-z]+)*/g, '').replace(/\s+/g, ' ').trim();
+      out.description = { summary: summary.slice(0, 240), points: noPeople(g.description.points || []).slice(0, 5) };
     }
-    if (needs.acceptance && Array.isArray(g.acceptance_criteria)) out.acceptance = g.acceptance_criteria.slice(0, 4).map(String);
+    if (needs.acceptance && Array.isArray(g.acceptance_criteria)) out.acceptance = noPeople(g.acceptance_criteria).slice(0, 4);
     if (needs.comment && Array.isArray(g.comment)) out.comment = g.comment.slice(0, 3).map(String);
     // Guard: an unchanged, empty or much longer rewrite means the comment is left as it is.
     const p = needs.polish && g.polished_comment;
@@ -394,9 +417,6 @@
 
   function makeEntry(item, depth) {
     const f = item.fields;
-    const isStory = STORY_TYPES.includes(typeOf(item));
-    const hasDesc = !!strip(f['System.Description']);
-    const hasAc = !!strip(f[AC_FIELD]);
     const newDates = overdueDates(f);
     return {
       id: item.id,
@@ -405,13 +425,7 @@
       title: f['System.Title'],
       type: typeOf(item),
       project: f['System.TeamProject'],
-      isStory,
-      needs: {
-        description: opts.fill && !hasDesc,
-        acceptance: opts.fill && (isStory ? !hasAc : !hasDesc),
-        comment: opts.newComment,
-        polish: false,
-      },
+      needs: { description: false, acceptance: false, comment: opts.newComment, polish: false },
       state: 'queued',
       overdue: !!newDates,
       newDates: opts.reset ? newDates : null,
@@ -439,6 +453,14 @@
       refreshRow(r);
     };
     finish({ state: 'drafting' });
+    r.hasAcField = await typeHasAc(r.project, r.type);
+    if (opts.fill) {
+      const f = r.item.fields;
+      const rewrite = (html) => !strip(html) || mentionsPeople(strip(html));
+      r.needs.description = rewrite(f['System.Description']);
+      r.needs.acceptance = r.hasAcField ? rewrite(f[AC_FIELD]) : r.needs.description;
+      if (r.needs.description && strip(f['System.Description'])) r.note = 'The current description names people, so it is rewritten without names.';
+    }
     if (opts.polish) {
       const target = await findPolishTarget(r.item);
       if (target.last) {
@@ -627,10 +649,10 @@
         }
         if (g.description) {
           let html = `<div>${esc(g.description.summary)}</div>${ul(g.description.points)}`;
-          if (!r.isStory && g.acceptance) html += `<div><b>Acceptance criteria</b></div>${ul(g.acceptance)}`;
+          if (!r.hasAcField && g.acceptance) html += `<div><b>Acceptance criteria</b></div>${ul(g.acceptance)}`;
           ops.push({ op: 'add', path: '/fields/System.Description', value: html });
         }
-        if (r.isStory && g.acceptance) ops.push({ op: 'add', path: `/fields/${AC_FIELD}`, value: ul(g.acceptance) });
+        if (r.hasAcField && g.acceptance) ops.push({ op: 'add', path: `/fields/${AC_FIELD}`, value: ul(g.acceptance) });
         if (ops.length) await ado(`wit/workitems/${r.id}?api-version=7.1`, { method: 'PATCH', type: 'application/json-patch+json', body: ops, project: r.project });
         if (g.comment) await ado(`wit/workItems/${r.id}/comments?api-version=7.1-preview.4`, { method: 'POST', body: { text: ul(g.comment) }, project: r.project });
         if (g.polish) await ado(`wit/workItems/${r.id}/comments/${r.last.id}?api-version=7.1-preview.4`, { method: 'PATCH', body: { text: commentHtml(g.polish.text) }, project: r.project });

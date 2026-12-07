@@ -66,6 +66,8 @@
   const atMinute = (d, m) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, m);
   const randomBetween = ([lo, hi]) => lo + Math.floor(Math.random() * (hi - lo + 1));
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  // Saturday and Sunday roll forward to Monday so planned dates stay on working days.
+  const workday = (d) => addDays(d, d.getDay() === 6 ? 2 : d.getDay() === 0 ? 1 : 0);
   const toISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const fromISO = (s) => {
     const [y, m, d] = s.split('-').map(Number);
@@ -97,8 +99,9 @@
   shuffleTimes();
 
   function buildPlan() {
-    const start = atMinute(state.start, state.startMin);
-    const end = atMinute(addDays(state.start, state.days), state.endMin);
+    const first = workday(state.start);
+    const start = atMinute(first, state.startMin);
+    const end = atMinute(workday(addDays(first, state.days)), state.endMin);
     return {
       plannedStart: fmt(start),
       plannedEnd: fmt(end),
@@ -245,7 +248,7 @@
               <span class="lbl">Update only these types</span>
               <div class="chips" data-b="types"></div>
               <label class="opt"><input type="checkbox" data-b="polish" checked> Polish my last comment (left alone if it is already fine)</label>
-              <label class="opt"><input type="checkbox" data-b="fill"> Fill missing description and acceptance criteria</label>
+              <label class="opt"><input type="checkbox" data-b="fill" checked> Fill missing description and acceptance criteria</label>
               <label class="opt"><input type="checkbox" data-b="newcomment"> Add a new progress comment</label>
               <label class="opt"><input type="checkbox" data-b="resetdates" checked> Reset passed Planned End dates (today to 2 days later)</label>
             </div>
