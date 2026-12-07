@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>carike</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="sticky">
+    <header class="top">
+      <img src="icons/icon48.png" class="logo" alt="">
+      <div class="brand">
+        <h1>carike</h1>
+        <p>Used cars &amp; bikes &middot; India &middot; BS6 ready</p>
+      </div>
+      <div class="top-actions">
+        <button id="theme" class="icon-btn" title="Switch light / dark" aria-label="Switch light or dark theme">&#9681;</button>
+        <button id="pop" class="icon-btn" title="Open in a larger window" aria-label="Open in a larger window">&#10530;</button>
+      </div>
+    </header>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="search" role="tab">Search</button>
+      <button class="tab" data-tab="saved" role="tab">Saved <span id="favCount" class="count">0</span></button>
+      <button class="tab" data-tab="tools" role="tab">Tools</button>
+    </nav>
+  </div>
+
+  <main>
+    <!-- SEARCH -->
+    <section id="tab-search" class="panel">
+      <div class="seg" id="kindSeg" role="group" aria-label="Vehicle type">
+        <button type="button" data-kind="car" class="on">Cars</button>
+        <button type="button" data-kind="bike">Bikes</button>
+      </div>
+
+      <form id="filters" autocomplete="off" class="box">
+        <div class="grid">
+          <label class="field">Min budget (&#8377; lakh)
+            <input id="fMin" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0">
+          </label>
+          <label class="field">Max budget (&#8377; lakh)
+            <input id="fMax" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Any">
+          </label>
+        </div>
+        <div class="chips" id="presets" aria-label="Budget presets"></div>
+
+        <div class="grid">
+          <label class="field">Max km driven
+            <select id="fKm"></select>
+          </label>
+          <label class="field">Emission norm
+            <select id="fBs">
+              <option value="bs6">BS6 only (2020+)</option>
+              <option value="bs6p2">BS6 Phase-2 / E20 (2023+)</option>
+              <option value="">Any (incl. BS4)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">Model / make
+          <input id="fQ" type="search" list="models" placeholder="e.g. Creta, Swift, Classic 350">
+          <datalist id="models"></datalist>
+        </label>
+
+        <div class="field">Colour
+          <div class="chips" id="colorChips"></div>
+        </div>
+
+        <details class="more">
+          <summary>More filters</summary>
+          <div class="grid">
+            <label class="field">Fuel <select id="fFuel"></select></label>
+            <label class="field" id="transWrap">Gearbox <select id="fTrans"></select></label>
+            <label class="field"><span id="catLabel">Body type</span> <select id="fCat"></select></label>
+            <label class="field">Year from <select id="fYear"></select></label>
+            <label class="field">Owner
+              <select id="fOwner">
+                <option value="1">1st owner</option>
+                <option value="2">2nd owner</option>
+                <option value="3">3rd+ owner</option>
+              </select>
+            </label>
+            <label class="field">City (for listing links) <select id="fCity"></select></label>
+            <label class="field">Sort by
+              <select id="fSort">
+                <option value="new">Newest first</option>
+                <option value="plow">Price: low to high</option>
+                <option value="phigh">Price: high to low</option>
+                <option value="km">Lowest km</option>
+              </select>
+            </label>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button type="button" id="reset" class="btn ghost">Reset filters</button>
+        </div>
+      </form>
+
+      <div class="bar">
+        <strong id="count">0 matches</strong>
+        <span class="bar-actions">
+          <button type="button" id="copy" class="btn small ghost">Copy list</button>
+          <button type="button" id="csv" class="btn small">Export CSV</button>
+        </span>
+      </div>
+      <div id="results" class="results"></div>
+      <p class="note">Prices are model-based market estimates, not live listings. Use the portal links on each card to find real ads, then verify them in the Tools tab.</p>
+    </section>
+
+    <!-- SAVED -->
+    <section id="tab-saved" class="panel" hidden>
+      <div id="savedList" class="results"></div>
+    </section>
+
+    <!-- TOOLS -->
+    <section id="tab-tools" class="panel" hidden>
+      <div class="box">
+        <h2>Deal checker</h2>
+        <p class="hint">Found an ad? Enter its details to see if the asking price is fair.</p>
+        <form id="dealForm" class="grid">
+          <label class="field">Type <select id="dKind"><option value="car">Car</option><option value="bike">Bike</option></select></label>
+          <label class="field">Model <select id="dModel"></select></label>
+          <label class="field">Year <select id="dYear"></select></label>
+          <label class="field">Fuel <select id="dFuel"></select></label>
+          <label class="field" id="dTransWrap">Gearbox <select id="dTrans"></select></label>
+          <label class="field">Owner
+            <select id="dOwner"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd+</option></select>
+          </label>
+          <label class="field">Km driven <input id="dKm" type="number" min="0" step="500" required placeholder="e.g. 45000"></label>
+          <label class="field">Asking price (&#8377; lakh) <input id="dPrice" type="number" min="0" step="0.01" required placeholder="e.g. 6.5"></label>
+          <button class="btn full-row" type="submit">Check price</button>
+        </form>
+        <div id="dealOut" class="deal" hidden></div>
+      </div>
+
+      <div class="box">
+        <h2>EMI calculator</h2>
+        <form id="emiForm" class="grid">
+          <label class="field">Price (&#8377; lakh) <input id="ePrice" type="number" min="0" step="0.05" value="6"></label>
+          <label class="field">Down payment (%) <input id="eDown" type="number" min="0" max="90" value="20"></label>
+          <label class="field">Interest (% p.a.) <input id="eRate" type="number" min="0" max="30" step="0.1" value="9.5"></label>
+          <label class="field">Tenure (years) <input id="eYears" type="number" min="1" max="7" value="4"></label>
+        </form>
+        <div id="emiOut" class="deal"></div>
+      </div>
+
+      <div class="box">
+        <h2>Used vehicle checklist</h2>
+        <ul class="check" id="checklist"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
