@@ -15,8 +15,9 @@
   </header>
 
   <main>
-    <label for="query">What are you looking for?</label>
-    <input id="query" type="text" placeholder="e.g. rent bikes, rent cars" autocomplete="off" />
+    <label for="query">What are you looking for? <span class="hint">up to 3 searches</span></label>
+    <div id="queryChips" class="chips"></div>
+    <input id="query" type="text" placeholder="e.g. rent bikes, press Enter to add" autocomplete="off" />
 
     <label for="location">Where? <span class="hint">up to 3 places</span></label>
     <div id="chips" class="chips"></div>

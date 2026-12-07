@@ -1,35 +1,58 @@
 const $ = (id) => document.getElementById(id);
 const COLUMNS = [
   "Business Name",
+  "Search",
   "Phone",
   "Website",
   "Status",
   "Remark",
   "Contacted",
+  "Customer",
   "Rating",
   "Reviews",
   "Address (click to open in Google Maps)",
 ];
-const CONTACTED_COL = COLUMNS.indexOf("Contacted");
-const PHONE_COL = COLUMNS.indexOf("Phone");
-const WEBSITE_COL = COLUMNS.indexOf("Website");
-const ADDRESS_COL = COLUMNS.length - 1;
+const COL = Object.fromEntries(COLUMNS.map((c, i) => [c.split(" ")[0].toUpperCase(), i]));
+const PHONE_COL = COL.PHONE;
+const WEBSITE_COL = COL.WEBSITE;
+const STATUS_COL = COL.STATUS;
+const CONTACTED_COL = COL.CONTACTED;
+const CUSTOMER_COL = COL.CUSTOMER;
+const ADDRESS_COL = COL.ADDRESS;
+const WIDTHS = [30, 12, 16, 26, 11, 34, 10, 10, 8, 9, 46];
 
 let run = null;
-let filter = null; // "Genuine" | "Potential" | null
+const filters = { status: "", tag: "", contacted: "", customer: "" };
 
-const visibleRows = () => (filter ? run.rows.filter((r) => r.status === filter) : run.rows);
+// Older saved runs have no tag or customer fields.
+const rowTag = (r) => r.tag || run.query;
+const rowCustomer = (r) => r.customer || "No";
+
+const anyFilter = () => Object.values(filters).some(Boolean);
+
+const visibleRows = () =>
+  run.rows.filter(
+    (r) =>
+      (!filters.status || r.status === filters.status) &&
+      (!filters.tag || rowTag(r) === filters.tag) &&
+      (!filters.contacted || r.contacted === filters.contacted) &&
+      (!filters.customer || rowCustomer(r) === filters.customer)
+  );
+
+const customers = () => run.rows.filter((r) => rowCustomer(r) === "Yes");
 
 const safeMapsUrl = (u) => (/^https:\/\/www\.google\.com\/maps\//.test(u || "") ? u : "");
 
 // The address cell carries its Google Maps link as {text, url}.
 const toRow = (r) => [
   r.name,
+  rowTag(r),
   r.phone,
   r.website,
   r.status,
   r.remark,
   r.contacted,
+  rowCustomer(r),
   r.rating || "",
   r.reviews || "",
   { text: r.address || "View on Maps", url: safeMapsUrl(r.mapsUrl) },
@@ -40,6 +63,51 @@ const linkFormula = (c) => (c.url ? `=HYPERLINK("${q(c.url)}","${q(c.text)}")` :
 
 function say(text) {
   $("msg").textContent = text;
+}
+
+function updateToolbar() {
+  const filteredBtn = $("filtered");
+  filteredBtn.disabled = !anyFilter();
+  filteredBtn.textContent = anyFilter() ? `Download filtered (${visibleRows().length})` : "Download filtered";
+
+  const n = customers().length;
+  const customersBtn = $("customers");
+  customersBtn.disabled = n === 0;
+  customersBtn.textContent = n ? `Download customers (${n})` : "Download customers";
+}
+
+function renderFilterBar() {
+  const tags = [...new Set(run.rows.map(rowTag))];
+  const tagSel = $("fTag");
+  tagSel.replaceChildren(new Option("All searches", ""), ...tags.map((t) => new Option(t, t)));
+  tagSel.value = filters.tag;
+  tagSel.hidden = tags.length < 2;
+  $("fContacted").value = filters.contacted;
+  $("fCustomer").value = filters.customer;
+  $("clearFilters").hidden = !anyFilter();
+}
+
+function yesNoSelect(r, key, filterKey) {
+  const sel = document.createElement("select");
+  for (const o of ["No", "Yes"]) sel.appendChild(new Option(o, o));
+  sel.value = key === "customer" ? rowCustomer(r) : r[key];
+  sel.addEventListener("change", () => {
+    r[key] = sel.value;
+    chrome.storage.local.set({ lastRun: run });
+    // A row can drop out of an active filter, so redraw only then.
+    if (filters[filterKey]) render();
+    else updateToolbar();
+  });
+  return sel;
+}
+
+function linkCell(td, href, text) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.textContent = text;
+  td.appendChild(a);
 }
 
 function render() {
@@ -56,10 +124,10 @@ function render() {
     return;
   }
   const genuine = run.rows.filter((r) => r.status === "Genuine").length;
-  const chip = (label, value, cls, status, hint) => {
+  const chip = (label, value, cls, active, hint, onClick) => {
     const d = document.createElement("button");
     d.type = "button";
-    d.className = "stat " + cls + (filter === status ? " active" : "");
+    d.className = "stat " + cls + (active ? " active" : "");
     d.disabled = value === 0;
     const b = document.createElement("b");
     b.textContent = value;
@@ -69,26 +137,29 @@ function render() {
     h.textContent = hint;
     d.append(b, s, h);
     d.addEventListener("click", () => {
-      filter = status && filter !== status ? status : null;
+      onClick();
       render();
     });
     return d;
+  };
+  const toggle = (key, val) => () => {
+    filters[key] = filters[key] === val ? "" : val;
   };
   const query = document.createElement("div");
   query.className = "query";
   query.textContent = `"${run.query}" in ${run.location}`;
   $("summary").replaceChildren(
     query,
-    chip("Entries", run.rows.length, "", null, "Show all"),
-    chip("Genuine", genuine, "good", "Genuine", "Click to filter"),
-    chip("Potential", run.rows.length - genuine, "warn", "Potential", "Click to filter")
+    chip("Entries", run.rows.length, "", !anyFilter(), "Show all", () => {
+      for (const k of Object.keys(filters)) filters[k] = "";
+    }),
+    chip("Genuine", genuine, "good", filters.status === "Genuine", "Click to filter", toggle("status", "Genuine")),
+    chip("Potential", run.rows.length - genuine, "warn", filters.status === "Potential", "Click to filter", toggle("status", "Potential")),
+    chip("Customers", customers().length, "", filters.customer === "Yes", "Click to filter", toggle("customer", "Yes"))
   );
 
-  const filteredBtn = $("filtered");
-  filteredBtn.disabled = !filter;
-  filteredBtn.textContent = filter
-    ? `Download ${filter.toLowerCase()} only (${visibleRows().length})`
-    : "Download filtered";
+  renderFilterBar();
+  updateToolbar();
 
   const tr = document.createElement("tr");
   for (const c of COLUMNS) {
@@ -99,49 +170,33 @@ function render() {
   }
   head.appendChild(tr);
 
-  visibleRows().forEach((r) => {
+  for (const r of visibleRows()) {
     const row = document.createElement("tr");
-    row.className = r.status === "Genuine" ? "genuine" : "potential";
+    if (rowCustomer(r) === "Yes") row.className = "is-customer";
     toRow(r).forEach((val, col) => {
       const td = document.createElement("td");
       if (col === CONTACTED_COL) {
-        const sel = document.createElement("select");
-        for (const o of ["No", "Yes"]) {
-          const opt = document.createElement("option");
-          opt.value = opt.textContent = o;
-          sel.appendChild(opt);
-        }
-        sel.value = r.contacted;
-        sel.addEventListener("change", () => {
-          r.contacted = sel.value;
-          chrome.storage.local.set({ lastRun: run });
-        });
-        td.appendChild(sel);
-      } else if (col === 3) {
+        td.appendChild(yesNoSelect(r, "contacted", "contacted"));
+      } else if (col === CUSTOMER_COL) {
+        td.appendChild(yesNoSelect(r, "customer", "customer"));
+      } else if (col === STATUS_COL) {
         const pill = document.createElement("span");
         pill.className = "pill " + val.toLowerCase();
         pill.textContent = val;
         td.appendChild(pill);
-      } else if (col === ADDRESS_COL) {
-        if (val.url) {
-          const a = document.createElement("a");
-          a.href = val.url;
-          a.target = "_blank";
-          a.rel = "noopener noreferrer";
-          a.textContent = val.text;
-          td.title = val.text;
-          td.appendChild(a);
-        } else {
-          td.textContent = val.text;
-        }
-      } else if (col === WEBSITE_COL && /^https?:\/\//.test(val)) {
-        const a = document.createElement("a");
-        a.href = val;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = new URL(val).hostname.replace(/^www\./, "");
+      } else if (col === COL.SEARCH) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.textContent = val;
         td.title = val;
-        td.appendChild(a);
+        td.appendChild(tag);
+      } else if (col === ADDRESS_COL) {
+        td.title = val.text;
+        if (val.url) linkCell(td, val.url, val.text);
+        else td.textContent = val.text;
+      } else if (col === WEBSITE_COL && /^https?:\/\//.test(val)) {
+        td.title = val;
+        linkCell(td, val, new URL(val).hostname.replace(/^www\./, ""));
       } else {
         td.textContent = val;
         td.title = String(val);
@@ -149,7 +204,7 @@ function render() {
       row.appendChild(td);
     });
     body.appendChild(row);
-  });
+  }
 }
 
 // Neutralise spreadsheet formula injection from scraped text.
@@ -167,21 +222,33 @@ const csvCell = (v, col) => {
 function saveBlob(blob, ext, suffix = "") {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${run.query}-${run.location}`.replace(/[^\w]+/g, "_") + suffix + "." + ext;
+  const base = `${run.query}-${run.location}`.replace(/[^\w]+/g, "_");
+  a.download = base + suffix.replace(/[^\w-]+/g, "-") + "." + ext;
   a.click();
   URL.revokeObjectURL(a.href);
 }
 
 function downloadXlsx(list, suffix) {
-  const widths = [32, 16, 38, 11, 38, 11, 8, 9, 52];
   const rows = [COLUMNS, ...list.map(toRow)];
-  saveBlob(buildXlsx(rows, { dropdownCol: CONTACTED_COL, dropdownValues: ["Yes", "No"], widths }), "xlsx", suffix);
+  const blob = buildXlsx(rows, {
+    dropdownCols: [CONTACTED_COL, CUSTOMER_COL],
+    dropdownValues: ["Yes", "No"],
+    widths: WIDTHS,
+  });
+  saveBlob(blob, "xlsx", suffix);
 }
 
 $("xlsx").addEventListener("click", () => downloadXlsx(run.rows, ""));
 
 $("filtered").addEventListener("click", () => {
-  if (filter) downloadXlsx(visibleRows(), "_" + filter.toLowerCase());
+  if (!anyFilter()) return;
+  const parts = [filters.status, filters.tag, filters.contacted && "contacted-" + filters.contacted];
+  if (filters.customer) parts.push("customer-" + filters.customer);
+  downloadXlsx(visibleRows(), "_" + parts.filter(Boolean).join("_").toLowerCase());
+});
+
+$("customers").addEventListener("click", () => {
+  if (customers().length) downloadXlsx(customers(), "_customers");
 });
 
 $("refresh").addEventListener("click", () => {
@@ -197,6 +264,18 @@ $("refresh").addEventListener("click", () => {
 $("csv").addEventListener("click", () => {
   const lines = [COLUMNS, ...run.rows.map(toRow)].map((r) => r.map(csvCell).join(","));
   saveBlob(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }), "csv");
+});
+
+for (const [id, key] of [["fTag", "tag"], ["fContacted", "contacted"], ["fCustomer", "customer"]]) {
+  $(id).addEventListener("change", (e) => {
+    filters[key] = e.target.value;
+    render();
+  });
+}
+
+$("clearFilters").addEventListener("click", () => {
+  for (const k of Object.keys(filters)) filters[k] = "";
+  render();
 });
 
 (async () => {

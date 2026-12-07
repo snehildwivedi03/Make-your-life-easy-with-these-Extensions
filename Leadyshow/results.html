@@ -20,10 +20,27 @@
     <div class="toolbar">
       <button id="xlsx" class="primary">Download Excel (.xlsx)</button>
       <button id="csv">Download CSV</button>
-      <button id="filtered" disabled title="Click Genuine or Potential above to enable">Download filtered</button>
+      <button id="filtered" disabled title="Apply a filter below or click a card to enable">Download filtered</button>
+      <button id="customers" disabled title="Mark a business as Customer: Yes to enable">Download customers</button>
       <button id="refresh" title="Run the same search again">Refresh</button>
       <span id="msg"></span>
       <span class="soon">Export to Google Sheets - coming soon</span>
+    </div>
+
+    <div class="filters">
+      <span class="filters-label">Filter</span>
+      <select id="fTag" hidden aria-label="Search tag"></select>
+      <select id="fContacted" aria-label="Contacted">
+        <option value="">Contacted: any</option>
+        <option value="Yes">Contacted: yes</option>
+        <option value="No">Contacted: no</option>
+      </select>
+      <select id="fCustomer" aria-label="Customer">
+        <option value="">Customer: any</option>
+        <option value="Yes">Customer: yes</option>
+        <option value="No">Customer: no</option>
+      </select>
+      <button id="clearFilters" class="link" hidden>Clear filters</button>
     </div>
 
     <div class="table-wrap">

@@ -11,14 +11,18 @@ const mapsUrl = (query, location) =>
   "https://www.google.com/maps/search/" + encodeURIComponent(`${query} in ${location}`) + "?hl=en";
 
 async function start(input) {
+  const queries = (input.queries || [input.query]).filter(Boolean).slice(0, 3);
   const locations = input.locations.slice(0, 3);
-  const tab = await chrome.tabs.create({ url: mapsUrl(input.query, locations[0]), active: true });
+  const tasks = queries.flatMap((query) => locations.map((location) => ({ query, location })));
+  const tab = await chrome.tabs.create({ url: mapsUrl(tasks[0].query, tasks[0].location), active: true });
   await chrome.storage.local.set({
     job: {
       ...input,
+      queries,
       locations,
-      // Entries are split evenly across the places.
-      maxResults: Math.ceil(input.total / locations.length),
+      tasks,
+      // Entries are split evenly across every query/place pair.
+      maxResults: Math.ceil(input.total / tasks.length),
       index: 0,
       collected: [],
       errors: [],
@@ -29,18 +33,20 @@ async function start(input) {
   chrome.action.setBadgeText({ text: "..." });
 }
 
-// Called after each place; moves the same tab to the next place or finishes.
+// Called after each query/place pair; moves the same tab to the next pair or finishes.
 async function advance(tabId, payload) {
   const { job } = await chrome.storage.local.get("job");
   if (!job || job.tabId !== tabId) return;
 
-  if (payload.error) job.errors.push(`${job.locations[job.index]}: ${payload.error}`);
-  else job.collected.push(...payload.results);
+  const task = job.tasks[job.index];
+  if (payload.error) job.errors.push(`${task.query} in ${task.location}: ${payload.error}`);
+  else job.collected.push(...payload.results.map((b) => ({ ...b, tag: task.query })));
   job.index += 1;
 
-  if (job.index < job.locations.length) {
+  if (job.index < job.tasks.length) {
+    const next = job.tasks[job.index];
     await chrome.storage.local.set({ job });
-    await chrome.tabs.update(tabId, { url: mapsUrl(job.query, job.locations[job.index]) });
+    await chrome.tabs.update(tabId, { url: mapsUrl(next.query, next.location) });
     return;
   }
   await finish(job);
@@ -53,7 +59,7 @@ async function finish(job) {
   const rows = unique
     .map((b) => {
       const c = classify(b, job);
-      return c ? { ...b, ...c, contacted: "No" } : null;
+      return c ? { ...b, ...c, contacted: "No", customer: "No" } : null;
     })
     .filter(Boolean)
     .sort((a, b) => b.reviews - a.reviews || b.rating - a.rating)
@@ -62,9 +68,9 @@ async function finish(job) {
 
   await chrome.storage.local.set({
     lastRun: {
-      query: job.query,
+      query: job.queries.join(" + "),
       params: {
-        query: job.query,
+        queries: job.queries,
         locations: job.locations,
         total: job.total,
         minRating: job.minRating,

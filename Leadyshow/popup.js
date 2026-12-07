@@ -1,26 +1,100 @@
 const $ = (id) => document.getElementById(id);
-const FIELDS = ["query", "maxResults", "minRating", "minReviews"];
-const MAX_LOCATIONS = 3;
+const FIELDS = ["maxResults", "minRating", "minReviews"];
+const MAX_ITEMS = 3;
 
-let locations = [];
 let maxDirty = false;
 let suggestions = [];
 let debounce;
 let lastParams = null;
 
-chrome.storage.local.get("lastRun", ({ lastRun }) => {
-  if (!lastRun) return;
-  $("openLeads").disabled = false;
-  if (!lastRun.params) return;
-  lastParams = lastRun.params;
-  $("rerun").disabled = false;
-  $("rerun").title = `Re-run "${lastParams.query}"`;
+// Chip-style input holding up to MAX_ITEMS values.
+function tagInput({ inputId, chipsId, label, splitCommas, placeholder, fullPlaceholder }) {
+  const input = $(inputId);
+  const box = $(chipsId);
+  const state = { items: [], onChange: () => {} };
+
+  function render() {
+    box.textContent = "";
+    state.items.forEach((item, i) => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.title = item;
+      chip.textContent = label(item);
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "chip-x";
+      x.setAttribute("aria-label", "Remove " + item);
+      x.textContent = "\u00d7";
+      x.addEventListener("click", () => {
+        state.items.splice(i, 1);
+        render();
+        state.onChange();
+      });
+      chip.appendChild(x);
+      box.appendChild(chip);
+    });
+    const full = state.items.length >= MAX_ITEMS;
+    input.disabled = full;
+    input.placeholder = full ? fullPlaceholder : placeholder;
+  }
+
+  state.add = (raw) => {
+    const parts = splitCommas ? raw.split(",") : [raw];
+    for (const part of parts) {
+      const value = part.trim();
+      if (!value) continue;
+      if (state.items.length >= MAX_ITEMS) {
+        $("status").textContent = "You can add up to 3.";
+        break;
+      }
+      if (!state.items.some((v) => v.toLowerCase() === value.toLowerCase())) state.items.push(value);
+    }
+    input.value = "";
+    render();
+    state.onChange();
+  };
+
+  state.set = (list) => {
+    state.items = list.slice(0, MAX_ITEMS);
+    render();
+  };
+
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      state.add(input.value);
+    }
+  });
+  render();
+  return state;
+}
+
+const queries = tagInput({
+  inputId: "query",
+  chipsId: "queryChips",
+  label: (s) => s,
+  splitCommas: true,
+  placeholder: "e.g. rent bikes, press Enter to add",
+  fullPlaceholder: "Maximum 3 searches added",
 });
 
-$("openLeads").addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("results.html") });
-  window.close();
+const locations = tagInput({
+  inputId: "location",
+  chipsId: "chips",
+  label: (s) => s.split(",")[0].trim(),
+  splitCommas: false,
+  placeholder: "Type a place, press Enter to add",
+  fullPlaceholder: "Maximum 3 places added",
 });
+
+// Default budget scales with the number of searches unless the user set their own.
+function updateDefaultTotal() {
+  if (maxDirty) return;
+  const pairs = Math.max(1, queries.items.length) * Math.max(1, locations.items.length);
+  $("maxResults").value = pairs === 1 ? 50 : Math.min(300, 30 * pairs);
+}
+queries.onChange = updateDefaultTotal;
+locations.onChange = updateDefaultTotal;
 
 // Short label such as "Delhi, Delhi, India" built from a Nominatim display_name.
 function shortName(displayName) {
@@ -50,79 +124,47 @@ async function loadSuggestions(text) {
   }
 }
 
-function renderChips() {
-  const box = $("chips");
-  box.textContent = "";
-  locations.forEach((loc, i) => {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    chip.title = loc;
-    chip.textContent = loc.split(",")[0].trim();
-    const x = document.createElement("button");
-    x.type = "button";
-    x.className = "chip-x";
-    x.setAttribute("aria-label", "Remove " + loc);
-    x.textContent = "\u00d7";
-    x.addEventListener("click", () => {
-      locations.splice(i, 1);
-      onLocationsChanged();
-    });
-    chip.appendChild(x);
-    box.appendChild(chip);
-  });
-  const full = locations.length >= MAX_LOCATIONS;
-  $("location").disabled = full;
-  $("location").placeholder = full ? "Maximum 3 places added" : "Type a place, press Enter to add";
-}
-
-function onLocationsChanged() {
-  renderChips();
-  // Default budget grows with the number of places unless the user set their own.
-  if (!maxDirty) $("maxResults").value = locations.length >= MAX_LOCATIONS ? 90 : 50;
-}
-
-function addLocation(raw) {
-  const value = raw.trim();
-  if (!value) return;
-  if (locations.length >= MAX_LOCATIONS) {
-    $("status").textContent = "You can add up to 3 places.";
-    return;
-  }
-  if (!locations.some((l) => l.toLowerCase() === value.toLowerCase())) locations.push(value);
-  $("location").value = "";
-  $("status").textContent = "";
-  onLocationsChanged();
-}
-
 $("location").addEventListener("input", (e) => {
   clearTimeout(debounce);
   // Nominatim allows ~1 request/second.
   debounce = setTimeout(() => loadSuggestions(e.target.value.trim()), 700);
 });
 
-$("location").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    addLocation($("location").value);
-  }
-});
-
 // Picking a suggestion from the list adds it right away.
 $("location").addEventListener("change", (e) => {
-  if (suggestions.includes(e.target.value.trim())) addLocation(e.target.value);
+  if (suggestions.includes(e.target.value.trim())) locations.add(e.target.value);
 });
 
 $("maxResults").addEventListener("input", () => {
   maxDirty = true;
 });
 
-chrome.storage.local.get("form", ({ form }) => {
+chrome.storage.local.get(["form", "lastRun"], ({ form, lastRun }) => {
   if (form) {
     for (const f of FIELDS) if (form[f] !== undefined) $(f).value = form[f];
-    locations = Array.isArray(form.locations) ? form.locations.slice(0, MAX_LOCATIONS) : [];
+    const savedQueries = Array.isArray(form.queries)
+      ? form.queries
+      : String(form.query || "").split(",");
+    queries.set(savedQueries.map((s) => s.trim()).filter(Boolean));
+    locations.set(Array.isArray(form.locations) ? form.locations : []);
     maxDirty = Boolean(form.maxDirty);
   }
-  onLocationsChanged();
+  updateDefaultTotal();
+
+  if (lastRun) {
+    $("openLeads").disabled = false;
+    if (lastRun.params) {
+      lastParams = lastRun.params;
+      $("rerun").disabled = false;
+      const names = lastParams.queries || [lastParams.query];
+      $("rerun").title = `Re-run ${names.map((n) => `"${n}"`).join(", ")}`;
+    }
+  }
+});
+
+$("openLeads").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("results.html") });
+  window.close();
 });
 
 $("rerun").addEventListener("click", () => {
@@ -133,17 +175,20 @@ $("rerun").addEventListener("click", () => {
 });
 
 $("start").addEventListener("click", async () => {
-  addLocation($("location").value);
+  queries.add($("query").value);
+  locations.add($("location").value);
   const form = {};
   for (const f of FIELDS) form[f] = $(f).value.trim();
-  if (!form.query || locations.length === 0) {
-    $("status").textContent = "Enter a search term and at least one place.";
+  if (queries.items.length === 0 || locations.items.length === 0) {
+    $("status").textContent = "Add at least one search and one place.";
     return;
   }
-  await chrome.storage.local.set({ form: { ...form, locations, maxDirty } });
+  await chrome.storage.local.set({
+    form: { ...form, queries: queries.items, locations: locations.items, maxDirty },
+  });
   const job = {
-    query: form.query,
-    locations,
+    queries: queries.items,
+    locations: locations.items,
     total: Math.min(Math.max(parseInt(form.maxResults, 10) || 50, 5), 300),
     minRating: parseFloat(form.minRating) || 0,
     minReviews: parseInt(form.minReviews, 10) || 0,

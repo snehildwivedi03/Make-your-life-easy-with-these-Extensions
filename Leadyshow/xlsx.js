@@ -78,7 +78,7 @@
   const colName = (i) => String.fromCharCode(65 + i);
 
   // rows: array of arrays; header is rows[0]. Numbers are written as numbers, the rest as text.
-  window.buildXlsx = function (rows, { dropdownCol, dropdownValues, widths }) {
+  window.buildXlsx = function (rows, { dropdownCols, dropdownValues, widths }) {
     const sheetRows = rows
       .map((row, r) => {
         const cells = row
@@ -103,8 +103,15 @@
       .join("");
 
     const validation =
-      rows.length > 1
-        ? `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${colName(dropdownCol)}2:${colName(dropdownCol)}${rows.length}"><formula1>"${dropdownValues.join(",")}"</formula1></dataValidation></dataValidations>`
+      rows.length > 1 && dropdownCols.length
+        ? `<dataValidations count="${dropdownCols.length}">` +
+          dropdownCols
+            .map(
+              (c) =>
+                `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${colName(c)}2:${colName(c)}${rows.length}"><formula1>"${dropdownValues.join(",")}"</formula1></dataValidation>`
+            )
+            .join("") +
+          "</dataValidations>"
         : "";
 
     const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
