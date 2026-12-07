@@ -40,6 +40,22 @@ export const SORTS = [
 
 const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
 
+const DEVICE_WORDS = new Set([
+  'iphone', 'ipad', 'phone', 'phones', 'smartphone', 'mobile', 'mobiles', 'samsung', 'galaxy', 'oneplus', 'realme',
+  'redmi', 'xiaomi', 'oppo', 'vivo', 'poco', 'iqoo', 'motorola', 'pixel', 'nokia', 'tablet', 'laptop', 'macbook',
+]);
+const ACCESSORY_RE = /\b(case|cover|covers|tempered|protector|screen guard|charger|cable|adapter|adaptor|holder|pouch|sticker|skin|stand|tripod|mount|cleaner|strap|camera guard|lens guard)\b/i;
+const STORAGE_RE = /\b\d+\s?(gb|tb)\b/i;
+
+// For phone/laptop searches, drops cases, chargers and other add-ons unless the search asks for them.
+export function onlyRelevant(items, query) {
+  const tokens = norm(query).split(' ');
+  if (!tokens.some((t) => DEVICE_WORDS.has(t))) return items;
+  const wantsAccessory = tokens.some((t) => ACCESSORY_RE.test(t));
+  if (wantsAccessory) return items;
+  return items.filter((it) => !ACCESSORY_RE.test(it.title) || STORAGE_RE.test(it.title));
+}
+
 // Adds brand, discount, quality and value scores plus budget/suspicious flags.
 export function enrich(items) {
   if (!items.length) return items;
@@ -48,10 +64,12 @@ export function enrich(items) {
   const budgetCap = percentile(prices, 0.4);
   items.forEach((it) => {
     const n = it.reviews || 0;
+    // Position in the store's own ranking, so cheap look-alikes don't outrank the real product.
+    const pos = (it.rank % 100) + 20 * Math.floor(it.rank / 100);
     it.brand = detectBrand(it.title);
     it.discount = it.mrp ? Math.round((1 - it.price / it.mrp) * 100) : 0;
     it.quality = it.rating ? (it.rating * n + 3.8 * 30) / (n + 30) : 3.3;
-    it.value = Math.max(it.quality - 3, 0.05) ** 2 / Math.sqrt(it.price);
+    it.value = (Math.max(it.quality - 3, 0.05) ** 2 / it.price ** 0.35) / (1 + pos / 30);
     it.budget = it.price <= budgetCap;
     it.suspicious = items.length >= 8 && it.price < median * 0.2;
   });

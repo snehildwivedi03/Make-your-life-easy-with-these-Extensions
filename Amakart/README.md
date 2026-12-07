@@ -6,7 +6,7 @@ Search Amazon India and Flipkart at once, compare prices, and open direct produc
 
 - **One search, two stores** with suggestions as you type (built-in word list, your history and Amazon autocomplete) and automatic spelling correction (`pnats` becomes `pants`).
 - **Direct product links** to amazon.in and flipkart.com only. Sponsored Amazon results are skipped.
-- **More results:** three pages per store on every search, plus a **Load more products** button.
+- **More results:** each search loads up to three pages per store and shows the first 50 products. **Load 30 more products** reveals the next 30 and fetches further pages when needed.
 - **Filters and sorting:** Branded, Budget, Trusted 4★+ (rating 4+ with 100+ reviews), max price, store switch (Both / Amazon / Flipkart). Sort by best deals, cheapest, best rated, biggest discount or most relevant.
 - **Compare view:** the same product on both stores side by side, with the saving shown and the cheaper one highlighted.
 - **Cart and text summary:** add products to a cart, adjust quantity, then copy or download a plain-text summary (per-store subtotals, total, savings against MRP).

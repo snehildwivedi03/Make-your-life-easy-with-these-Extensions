@@ -1,5 +1,5 @@
 import { STORES, fetchPage, isTrustedUrl, searchStore } from './providers.js';
-import { SORTS, enrich, filterAndSort, highlights } from './rank.js';
+import { SORTS, enrich, filterAndSort, highlights, onlyRelevant } from './rank.js';
 import { pairUp } from './match.js';
 import { POPULAR, autocorrect, remoteSuggest, suggest } from './suggest.js';
 import { cartCount, cartFields, h, inr, loadCart, saveCart } from './util.js';
@@ -7,6 +7,8 @@ import { cartCount, cartFields, h, inr, loadCart, saveCart } from './util.js';
 const $ = (id) => document.getElementById(id);
 const store = chrome.storage.local;
 const KEYS = Object.keys(STORES);
+const FIRST_PAGE = 50;
+const MORE_STEP = 30;
 
 if (new URLSearchParams(location.search).has('tab')) document.documentElement.classList.add('tab');
 
@@ -17,6 +19,7 @@ const state = {
   status: {},
   pages: {},
   done: {},
+  limit: FIRST_PAGE,
   loadingMore: false,
   history: [],
   cart: [],
@@ -153,13 +156,23 @@ async function loadStore(key, q, id) {
     addItems(key, first.items, 1);
     state.pages[key] = 1;
     render();
-    // Extra pages are only fetched when the cheap fetch route works.
+    // Extra pages load in parallel over fetch, or one after another through the hidden tab.
     if (first.via === 'fetch') {
       const rest = await Promise.allSettled([2, 3].map((p) => fetchPage(key, q, p)));
       if (id !== state.searchId) return;
       rest.forEach((r, i) => {
         if (r.status === 'fulfilled') { addItems(key, r.value, i + 2); state.pages[key] = i + 2; }
       });
+    } else {
+      for (const p of [2, 3]) {
+        try {
+          const r = await searchStore(key, q, p);
+          if (id !== state.searchId) return;
+          addItems(key, r.items, p);
+          state.pages[key] = p;
+          render();
+        } catch { break; }
+      }
     }
   } catch (err) {
     if (id !== state.searchId) return;
@@ -179,7 +192,7 @@ async function startSearch(raw, { keepOriginal = false } = {}) {
 
   const id = ++state.searchId;
   Object.assign(state, {
-    query: q, searched: true, items: [], pages: {}, done: {}, loadingMore: false,
+    query: q, searched: true, items: [], pages: {}, done: {}, limit: FIRST_PAGE, loadingMore: false,
     status: Object.fromEntries(KEYS.map((k) => [k, { s: 'load' }])),
   });
   state.history = [q, ...state.history.filter((x) => x !== q)].slice(0, 10);
@@ -196,23 +209,38 @@ async function startSearch(raw, { keepOriginal = false } = {}) {
   await Promise.all(KEYS.map((key) => loadStore(key, q, id)));
 }
 
+// Products after relevance cleanup, filters and sorting, as the current view would list them.
+function currentList() {
+  const pool = onlyRelevant(state.items, state.query);
+  enrich(pool);
+  return filterAndSort(pool, state.prefs.view === 'compare' ? { ...state.prefs, store: 'all' } : state.prefs);
+}
+
+async function fetchNext(key) {
+  const page = (state.pages[key] || 1) + 1;
+  try {
+    const { items } = await searchStore(key, state.query, page);
+    state.pages[key] = page;
+    if (!addItems(key, items, page)) state.done[key] = true;
+  } catch {
+    state.done[key] = true;
+  }
+}
+
 async function loadMore() {
   const id = state.searchId;
+  state.limit += MORE_STEP;
   state.loadingMore = true;
   render();
-  await Promise.all(KEYS.map(async (key) => {
-    if (state.status[key]?.s !== 'ok' || state.done[key]) return;
-    const page = (state.pages[key] || 1) + 1;
-    try {
-      const { items } = await searchStore(key, state.query, page);
-      if (id !== state.searchId) return;
-      state.pages[key] = page;
-      if (!addItems(key, items, page)) state.done[key] = true;
-    } catch {
-      state.done[key] = true;
-    }
-  }));
-  if (id !== state.searchId) return;
+  const compare = state.prefs.view === 'compare';
+  // Fetch further pages only when the products already loaded can't fill the next batch.
+  for (let i = 0; i < 3 && (currentList().length < state.limit || (compare && i === 0)); i++) {
+    const keys = KEYS.filter((k) => state.status[k]?.s === 'ok' && !state.done[k]);
+    if (!keys.length) break;
+    await Promise.all(keys.map(fetchNext));
+    if (id !== state.searchId) return;
+    render();
+  }
   state.loadingMore = false;
   render();
 }
@@ -317,7 +345,7 @@ function render() {
 
   const loading = KEYS.some((k) => state.status[k]?.s === 'load');
 
-  status.append(h('span', {}, h('strong', { text: `${state.items.length} products` }), ' for ', h('strong', { text: `"${state.query}"` })));
+  status.append(h('span', {}, h('strong', { text: `${state.items.length} found` }), ' for ', h('strong', { text: `"${state.query}"` })));
   for (const k of KEYS) {
     const st = state.status[k];
     const label = STORES[k].name;
@@ -329,10 +357,12 @@ function render() {
     }
   }
 
-  enrich(state.items);
+  const pool = onlyRelevant(state.items, state.query);
+  enrich(pool);
   let shown;
+  let hasHidden = false;
   if (p.view === 'compare') {
-    const list = filterAndSort(state.items, { ...p, store: 'all' });
+    const list = filterAndSort(pool, { ...p, store: 'all' });
     const pairs = pairUp(list);
     shown = pairs.length;
     status.append(h('span', { class: 'pill ok', text: `${pairs.length} same product${pairs.length === 1 ? '' : 's'} on both stores` }));
@@ -343,25 +373,28 @@ function render() {
         h('button', { type: 'button', onclick: () => setView('grid'), text: 'Show all products in grid' })));
     }
   } else {
-    const list = filterAndSort(state.items, p);
+    const list = filterAndSort(pool, p);
     const hl = highlights(list);
-    shown = list.length;
-    grid.append(...list.map((it) => card(it, { ribbon: hl.lowest === it ? 'Lowest price' : hl.top === it ? 'Top pick' : '' })));
+    const visible = list.slice(0, state.limit);
+    hasHidden = list.length > visible.length;
+    shown = visible.length;
+    status.append(h('span', { class: 'pill', text: `Showing ${visible.length} of ${list.length}` }));
+    grid.append(...visible.map((it) => card(it, { ribbon: hl.lowest === it ? 'Lowest price' : hl.top === it ? 'Top pick' : '' })));
     if (!list.length && !loading) {
       grid.append(h('div', { class: 'empty' },
-        h('p', { text: state.items.length ? 'No products match these filters.' : 'No products found. Try a different search.' }),
-        state.items.length ? h('button', { type: 'button', onclick: resetFilters, text: 'Reset filters' }) : null));
+        h('p', { text: pool.length ? 'No products match these filters.' : 'No products found. Try a different search.' }),
+        pool.length ? h('button', { type: 'button', onclick: resetFilters, text: 'Reset filters' }) : null));
     }
   }
 
   if (loading && !shown) grid.append(...Array.from({ length: 8 }, () => h('div', { class: 'skel' })));
 
-  const canMore = !loading && state.items.length && KEYS.some((k) => state.status[k]?.s === 'ok' && !state.done[k]);
-  if (canMore) {
+  const canFetch = KEYS.some((k) => state.status[k]?.s === 'ok' && !state.done[k]);
+  if (!loading && state.items.length && (hasHidden || canFetch)) {
     more.hidden = false;
     more.replaceChildren(h('button', {
       type: 'button', class: 'buy other', disabled: state.loadingMore, onclick: loadMore,
-      text: state.loadingMore ? 'Loading more…' : 'Load more products',
+      text: state.loadingMore ? 'Loading more…' : `Load ${MORE_STEP} more products`,
     }));
   }
 }

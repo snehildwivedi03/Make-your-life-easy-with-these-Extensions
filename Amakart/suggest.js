@@ -20,8 +20,12 @@ const PHRASES = [
   ...['men', 'women'].flatMap((g) => PRODUCTS.slice(0, 30).map((p) => `${g} ${p}`)),
 ];
 
+const KNOWN_WORDS = [
+  'iphone', 'ipad', 'macbook', 'airpods', 'galaxy', 'pixel', 'oneplus', 'smartwatch', 'earphones', 'headset',
+  'tshirt', 'tshirts', 'jeans', 'pants', 'jackets', 'shoes', 'phones', 'mobiles', 'laptops', 'watches',
+];
 const VOCAB = new Set(
-  [...PRODUCTS, ...MODS, ...EXTRA].flatMap((p) => p.split(' ')).concat(BRAND_WORDS).concat(['jeans', 'pants', 'jackets', 'shoes'])
+  [...PRODUCTS, ...MODS, ...EXTRA].flatMap((p) => p.split(' ')).concat(BRAND_WORDS, KNOWN_WORDS)
 );
 
 export const POPULAR = ['watch', 'jeans for men', 'jackets', 'pants', 'sneakers', 'headphones', 'smartphone', 'backpack'];
@@ -40,13 +44,13 @@ function distance(a, b) {
   return d[a.length][b.length];
 }
 
+// Only fixes same-length slips (swapped or wrong letter) and one missing letter, so unknown product names stay untouched.
 function fixToken(t) {
-  if (t.length < 4 || /\d/.test(t) || VOCAB.has(t)) return t;
-  const limit = t.length >= 7 ? 2 : 1;
+  if (t.length < 5 || /\d/.test(t) || VOCAB.has(t)) return t;
   let best = t;
-  let bestD = limit + 1;
+  let bestD = 2;
   for (const v of VOCAB) {
-    if (Math.abs(v.length - t.length) > limit || v.length < 4) continue;
+    if (v.length !== t.length && v.length !== t.length + 1) continue;
     const dist = distance(t, v);
     if (dist < bestD) { best = v; bestD = dist; }
   }
