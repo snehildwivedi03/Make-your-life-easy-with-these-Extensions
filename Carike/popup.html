@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>carike</title>
+  <title>Carike</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
@@ -11,12 +11,12 @@
     <header class="top">
       <img src="icons/icon48.png" class="logo" alt="">
       <div class="brand">
-        <h1>carike</h1>
+        <h1>Carike</h1>
         <p>Used cars &amp; bikes &middot; India &middot; BS6 ready</p>
       </div>
       <div class="top-actions">
-        <button id="theme" class="icon-btn" title="Switch light / dark" aria-label="Switch light or dark theme">&#9681;</button>
-        <button id="pop" class="icon-btn" title="Open in a larger window" aria-label="Open in a larger window">&#10530;</button>
+        <button id="theme" class="top-btn" type="button" title="Switch light or dark theme">Theme</button>
+        <button id="pop" class="top-btn" type="button" title="Open in a larger tab">Expand</button>
       </div>
     </header>
     <nav class="tabs" role="tablist">
@@ -29,6 +29,7 @@
   <main>
     <!-- SEARCH -->
     <section id="tab-search" class="panel">
+      <div class="side">
       <div class="seg" id="kindSeg" role="group" aria-label="Vehicle type">
         <button type="button" data-kind="car" class="on">Cars</button>
         <button type="button" data-kind="bike">Bikes</button>
@@ -58,9 +59,16 @@
           </label>
         </div>
 
-        <label class="field">Model / make
-          <input id="fQ" type="search" list="models" placeholder="e.g. Creta, Swift, Classic 350">
-          <datalist id="models"></datalist>
+        <div class="field">Brands (up to 4)
+          <div class="brandbox">
+            <span id="brandChips" class="chips"></span>
+            <input id="fBrand" type="text" list="brands" placeholder="Add a brand, e.g. Honda, Maruti">
+            <datalist id="brands"></datalist>
+          </div>
+        </div>
+
+        <label class="field">Model
+          <input id="fQ" type="search" placeholder="e.g. Creta, Swift, Classic 350">
         </label>
 
         <div class="field">Colour
@@ -82,14 +90,6 @@
               </select>
             </label>
             <label class="field">City (for listing links) <select id="fCity"></select></label>
-            <label class="field">Sort by
-              <select id="fSort">
-                <option value="new">Newest first</option>
-                <option value="plow">Price: low to high</option>
-                <option value="phigh">Price: high to low</option>
-                <option value="km">Lowest km</option>
-              </select>
-            </label>
           </div>
         </details>
 
@@ -97,16 +97,27 @@
           <button type="button" id="reset" class="btn ghost">Reset filters</button>
         </div>
       </form>
+      </div>
 
+      <div class="content">
       <div class="bar">
         <strong id="count">0 matches</strong>
+        <label class="sort">Sort
+          <select id="fSort" aria-label="Sort results">
+            <option value="plow">Price: low to high</option>
+            <option value="phigh">Price: high to low</option>
+            <option value="new">Newest first</option>
+            <option value="km">Lowest km</option>
+          </select>
+        </label>
         <span class="bar-actions">
           <button type="button" id="copy" class="btn small ghost">Copy list</button>
           <button type="button" id="csv" class="btn small">Export CSV</button>
         </span>
       </div>
       <div id="results" class="results"></div>
-      <p class="note">Prices are model-based market estimates, not live listings. Use the portal links on each card to find real ads, then verify them in the Tools tab.</p>
+      <p class="note">Prices are model-based market estimates, not live listings. Click any card to open that exact model on Cars24 (BikeWale for bikes), or pick another site on the card. Then verify the ad in the Tools tab.</p>
+      </div>
     </section>
 
     <!-- SAVED -->
@@ -116,6 +127,8 @@
 
     <!-- TOOLS -->
     <section id="tab-tools" class="panel" hidden>
+      <div class="tools">
+      <div class="col">
       <div class="box">
         <h2>Deal checker</h2>
         <p class="hint">Found an ad? Enter its details to see if the asking price is fair.</p>
@@ -134,7 +147,9 @@
         </form>
         <div id="dealOut" class="deal" hidden></div>
       </div>
+      </div>
 
+      <div class="col">
       <div class="box">
         <h2>EMI calculator</h2>
         <form id="emiForm" class="grid">
@@ -149,6 +164,8 @@
       <div class="box">
         <h2>Used vehicle checklist</h2>
         <ul class="check" id="checklist"></ul>
+      </div>
+      </div>
       </div>
     </section>
   </main>

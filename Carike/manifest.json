@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "carike",
+  "name": "Carike",
   "version": "1.0.0",
   "description": "Find used cars and bikes in India by budget, km driven, model, colour and BS6 compliance, with price estimates and deal checks.",
   "permissions": ["storage"],
+  "host_permissions": ["https://www.cars24.com/*"],
   "action": {
-    "default_title": "carike",
+    "default_title": "Carike",
     "default_popup": "popup.html",
     "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png" }
   },

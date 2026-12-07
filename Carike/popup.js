@@ -1,6 +1,6 @@
 import { COLOR_LIST, CITIES } from './data.js';
 import {
-  rows, NOW, FUEL_NAME, TRANS_NAME, search, enrich, estimate, emi, portalLinks, kmFor,
+  rows, NOW, FUEL_NAME, TRANS_NAME, search, enrich, estimate, emi, listingLinks, kmFor,
   fmtL, fmtKm, fmtRs, rowByKey,
 } from './engine.js';
 
@@ -8,8 +8,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const DEFAULTS = {
-  kind: 'car', minB: '', maxB: '', maxKm: '', q: '', bs: 'bs6', fuel: '', trans: '', cat: '',
-  yearFrom: '', colors: [], owner: '1', sort: 'new', city: 'Delhi NCR', theme: 'dark', favs: [],
+  kind: 'car', minB: '', maxB: '', maxKm: '', q: '', brands: [], bs: 'bs6', fuel: '', trans: '', cat: '',
+  yearFrom: '', colors: [], owner: '1', sort: 'plow', city: 'Delhi NCR', theme: 'dark', favs: [],
 };
 const PAGE = 30;
 const CATS = { car: ['Hatchback', 'Sedan', 'SUV', 'MPV'], bike: ['Commuter', 'Sports', 'Cruiser', 'Adventure', 'Scooter', 'Electric'] };
@@ -58,8 +58,7 @@ function buildKindOptions() {
   fill($('fCat'), [['', 'Any'], ...CATS[state.kind].map((c) => [c, c])], state.cat);
   $('transWrap').hidden = !isCar;
   $('catLabel').textContent = isCar ? 'Body type' : 'Category';
-  const names = [...new Set(rows.filter((r) => r.kind === state.kind).map((r) => r.make))].sort();
-  $('models').innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
+  renderBrands();
   $('presets').innerHTML = PRESETS[state.kind]
     .map(([l, a, b]) => `<button type="button" class="chip" data-min="${a}" data-max="${b}">${l}</button>`).join('');
   document.querySelectorAll('#kindSeg button').forEach((b) => b.classList.toggle('on', b.dataset.kind === state.kind));
@@ -92,6 +91,37 @@ function syncForm() {
   syncColorChips();
 }
 
+const MAX_BRANDS = 4;
+const allBrands = (kind) => [...new Set(rows.filter((r) => r.kind === kind).map((r) => r.make))].sort();
+
+function renderBrands() {
+  const left = allBrands(state.kind).filter((b) => !state.brands.includes(b));
+  $('brands').innerHTML = left.map((b) => `<option value="${esc(b)}"></option>`).join('');
+  $('brandChips').innerHTML = state.brands
+    .map((b) => `<button type="button" class="chip on" data-brand="${esc(b)}" aria-label="Remove ${esc(b)}">${esc(b)} &times;</button>`).join('');
+  const full = state.brands.length >= MAX_BRANDS;
+  $('fBrand').disabled = full;
+  $('fBrand').placeholder = full ? 'Maximum 4 brands' : 'Add a brand, e.g. Honda, Maruti';
+}
+
+// Exact match always adds; loose match (Enter / leaving the field) accepts a unique prefix.
+function addBrand(loose) {
+  const input = $('fBrand');
+  const v = input.value.trim().toLowerCase();
+  if (!v || state.brands.length >= MAX_BRANDS) return;
+  const all = allBrands(state.kind).filter((b) => !state.brands.includes(b));
+  let hit = all.find((b) => b.toLowerCase() === v);
+  if (!hit && loose) {
+    const starts = all.filter((b) => b.toLowerCase().startsWith(v));
+    if (starts.length === 1) [hit] = starts;
+  }
+  if (!hit) return;
+  state.brands = [...state.brands, hit];
+  input.value = '';
+  renderBrands();
+  refresh();
+}
+
 function syncColorChips() {
   document.querySelectorAll('#colorChips .chip').forEach((b) => {
     const on = state.colors.includes(b.dataset.color);
@@ -121,36 +151,32 @@ const bsClass = (bs) => ({ 'BS6 Ph-2': 'p2', BS6: 'b6', EV: 'ev', BS4: 'b4' }[bs
 
 function cardHtml(r) {
   const sel = new Set(state.colors);
-  const colorName = state.colors.length ? (COLOR_LIST.find((c) => c.key === state.colors[0]) || {}).name || '' : '';
-  const links = portalLinks(r, state.city, colorName)
-    .map((l) => `<a class="link" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
+  const found = listingLinks(r, state.city);
+  const links = found
+    .map((l) => `<a class="link" href="${esc(l.url)}" ${l.best ? `data-best="${esc(l.best)}" data-base="${esc(l.base)}" ` : ''}target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
   const faved = state.favs.includes(r.key);
   const dots = r.colors.map((c) =>
     `<i class="dot${sel.has(c.key) ? ' hit' : ''}" style="background:${c.hex}" title="${esc(c.name)}"></i>`).join('');
-  const tags = [FUEL_NAME[r.fuel], r.kind === 'car' ? TRANS_NAME[r.trans] : (r.cc ? `${r.cc} cc` : null), r.cat]
-    .filter(Boolean).map((t) => `<span class="tag">${esc(t)}</span>`).join('');
+  const meta = [FUEL_NAME[r.fuel], r.kind === 'car' ? TRANS_NAME[r.trans] : (r.cc ? `${r.cc} cc` : null), r.cat]
+    .filter(Boolean).map(esc).join(' &middot; ');
   const kmText = `${r.capped ? '&le; ' : '&asymp; '}${fmtKm(r.km)}`;
   return `
-  <article class="card">
+  <article class="card" data-key="${esc(r.key)}" tabindex="0" role="link" aria-label="Find a ${r.year} ${esc(r.name)} on ${esc(found[0].label)}">
     <div class="card-head">
-      <div>
-        <h3>${r.year} ${esc(r.name)}</h3>
-        <div class="tags"><span class="badge ${bsClass(r.bs)}">${esc(r.bs === 'EV' ? 'EV / zero emission' : r.bs)}</span>${tags}</div>
-      </div>
-      <button type="button" class="star${faved ? ' on' : ''}" data-fav="${esc(r.key)}" aria-label="Save to shortlist" aria-pressed="${faved}">${faved ? '&#9733;' : '&#9734;'}</button>
+      <h3>${r.year} ${esc(r.name)}</h3>
+      <button type="button" class="save${faved ? ' on' : ''}" data-fav="${esc(r.key)}" aria-pressed="${faved}">${faved ? 'Saved' : 'Save'}</button>
     </div>
-    <div class="card-body">
-      <div class="price"><strong>${fmtL(r.price)}</strong><small>Range ${fmtL(r.lo)} &ndash; ${fmtL(r.hi)}</small></div>
-      <dl class="facts">
-        <div><dt>Km driven</dt><dd>${kmText}</dd></div>
-        <div><dt>EMI (80%, 4y)</dt><dd>${fmtRs(r.emi)}/mo</dd></div>
-        <div><dt>Running cost</dt><dd>${r.run ? `${fmtRs(r.run)}/1000 km` : 'n/a'}</dd></div>
-        <div><dt>Delhi NCR</dt><dd>${r.ncr ? `valid till ${r.ncr}` : 'EV exempt'}</dd></div>
-      </dl>
-    </div>
+    <p class="meta"><span class="badge ${bsClass(r.bs)}">${esc(r.bs === 'EV' ? 'EV' : r.bs)}</span>${meta}</p>
+    <p class="price"><strong>${fmtL(r.price)}</strong> <span class="muted">usually ${fmtL(r.lo)} to ${fmtL(r.hi)}</span></p>
+    <dl class="facts">
+      <div><dt>Km driven</dt><dd>${kmText}</dd></div>
+      <div><dt>EMI</dt><dd>${fmtRs(r.emi)}/mo</dd></div>
+      <div><dt>Fuel cost</dt><dd>${r.run ? `${fmtRs(r.run)}/1000 km` : 'n/a'}</dd></div>
+      <div><dt>Delhi NCR</dt><dd>${r.ncr ? `till ${r.ncr}` : 'exempt'}</dd></div>
+    </dl>
     <div class="card-foot">
       <span class="dots" aria-label="Colours offered">${dots}</span>
-      <span class="links"><span class="muted">Find ads:</span> ${links}</span>
+      <span class="links">${links}<button type="button" class="link" data-all="${esc(r.key)}">Open all</button></span>
     </div>
   </article>`;
 }
@@ -202,7 +228,7 @@ function exportCsv() {
   const blob = new Blob([[head.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `carike-${state.kind}s.csv`;
+  a.download = `Carike-${state.kind}s.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -270,6 +296,50 @@ function emiCalc() {
     <p>Total interest ${fmtRs(res.interest)} &middot; Total payable ${fmtRs(res.total)}</p>`;
 }
 
+/* ---------- Opening listings ---------- */
+
+// Walks year page -> model page -> city page and opens the first one that exists.
+async function urlExists(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const res = await fetch(url, { signal: ctl.signal });
+    ctl.abort();
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveLink(l) {
+  if (!l.best && !l.base) return l.url;
+  for (const u of [l.best, l.url]) {
+    if (u && await urlExists(u)) return u;
+  }
+  return l.base || l.url;
+}
+
+async function openUrls(urls) {
+  // Background tabs first: the popup closes as soon as a tab takes focus.
+  await Promise.all(urls.slice(1).map((url) => chrome.tabs.create({ url, active: false })));
+  await chrome.tabs.create({ url: urls[0] });
+}
+
+async function openCard(key) {
+  const r = rowByKey(key);
+  if (!r) return;
+  const [first] = listingLinks(r, state.city);
+  openUrls([await resolveLink(first)]);
+}
+
+async function openAll(key) {
+  const r = rowByKey(key);
+  if (!r) return;
+  openUrls(await Promise.all(listingLinks(r, state.city).map(resolveLink)));
+}
+
 /* ---------- Wiring ---------- */
 
 function showTab(name) {
@@ -287,13 +357,27 @@ function bind() {
     const b = e.target.closest('button');
     if (!b || b.dataset.kind === state.kind) return;
     state.kind = b.dataset.kind;
-    Object.assign(state, { fuel: '', trans: '', cat: '', q: '', minB: '', maxB: '' });
+    Object.assign(state, { fuel: '', trans: '', cat: '', q: '', brands: [], minB: '', maxB: '' });
     buildKindOptions();
     syncForm();
     refresh();
   });
 
+  $('fBrand').addEventListener('input', (e) => { e.stopPropagation(); addBrand(false); });
+  $('fBrand').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addBrand(true); }
+  });
+  $('fBrand').addEventListener('change', () => addBrand(true));
+  $('brandChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-brand]');
+    if (!b) return;
+    state.brands = state.brands.filter((x) => x !== b.dataset.brand);
+    renderBrands();
+    refresh();
+  });
+
   $('filters').addEventListener('input', () => { readForm(); refresh(); });
+  $('fSort').addEventListener('change', () => { state.sortSet = true; readForm(); refresh(); });
   $('filters').addEventListener('submit', (e) => e.preventDefault());
 
   $('presets').addEventListener('click', (e) => {
@@ -334,11 +418,33 @@ function bind() {
         const on = state.favs.includes(b.dataset.fav);
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', String(on));
-        b.innerHTML = on ? '&#9733;' : '&#9734;';
+        b.textContent = on ? 'Saved' : 'Save';
       });
       return;
     }
-    if (e.target.id === 'more') { limit += PAGE; renderResults(); }
+    if (e.target.id === 'more') { limit += PAGE; renderResults(); return; }
+
+    const all = e.target.closest('[data-all]');
+    if (all) { openAll(all.dataset.all); return; }
+
+    const a = e.target.closest('a.link');
+    if (a) {
+      if (a.dataset.best && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        resolveLink({ url: a.href, best: a.dataset.best, base: a.dataset.base }).then((url) => openUrls([url]));
+      }
+      return;
+    }
+
+    const card = e.target.closest('.card[data-key]');
+    if (card) openCard(card.dataset.key);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[data-key]')) {
+      e.preventDefault();
+      openCard(e.target.dataset.key);
+    }
   });
 
   $('csv').addEventListener('click', exportCsv);
@@ -351,7 +457,7 @@ function bind() {
   });
 
   $('pop').addEventListener('click', () => {
-    chrome.windows.create({ url: chrome.runtime.getURL('popup.html?full=1'), type: 'popup', width: 1000, height: 780 });
+    chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?full=1') });
     window.close();
   });
 
@@ -370,7 +476,9 @@ async function init() {
   }
   const saved = await store.load();
   state = { ...DEFAULTS, ...saved };
+  if (!saved.sortSet) state.sort = DEFAULTS.sort;
   if (!Array.isArray(state.colors)) state.colors = [];
+  if (!Array.isArray(state.brands)) state.brands = [];
   if (!Array.isArray(state.favs)) state.favs = [];
   applyTheme();
   buildStaticOptions();

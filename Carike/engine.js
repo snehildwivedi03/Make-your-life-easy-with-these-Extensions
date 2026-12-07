@@ -111,10 +111,12 @@ export function search(f) {
   const yearFrom = +f.yearFrom || 0;
   const owner = +f.owner || 1;
   const colors = new Set(f.colors);
+  const brands = new Set(f.brands || []);
   const out = [];
 
   for (const r of rows) {
     if (r.kind !== f.kind) continue;
+    if (brands.size && !brands.has(r.make)) continue;
     if (terms.length && !terms.every((t) => `${r.name} ${r.cat}`.toLowerCase().includes(t))) continue;
     if (f.bs === 'bs6' && r.bs === 'BS4') continue;
     if (f.bs === 'bs6p2' && r.bs !== 'BS6 Ph-2' && r.bs !== 'EV') continue;
@@ -141,18 +143,68 @@ export function search(f) {
   return out.sort(sorts[f.sort] || sorts.new);
 }
 
-const PORTALS = {
-  car: [['Cars24', 'cars24.com'], ['Spinny', 'spinny.com'], ['CarDekho', 'cardekho.com'], ['OLX', 'olx.in']],
-  bike: [['Droom', 'droom.in'], ['BikeDekho', 'bikedekho.com'], ['BikeWale', 'bikewale.com'], ['OLX', 'olx.in']],
+// Direct listing-page URL patterns, checked against the live sites. Models a portal does not list are skipped.
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const SKIP = {
+  cardekho: new Set(['Toyota Urban Cruiser Hyryder']),
+  carwale: new Set(['Maruti Suzuki Brezza']),
+  spinny: new Set(['Mahindra XUV300']),
 };
+// BikeWale model slugs; '' means the brand page (BikeWale has no page for that model).
+const BIKEWALE = {
+  'Hero Splendor Plus': 'splendor', 'Hero HF Deluxe': 'hf-deluxe', 'Hero Glamour': 'glamour',
+  'Hero Xtreme 160R': 'xtreme', 'Hero Xpulse 200': 'xpulse', 'Honda Shine': 'shine', 'Honda Unicorn': 'unicorn',
+  'Honda CB Hornet 160R': 'cb', "Honda CB350 H'ness": '', 'Bajaj Platina': 'platina', 'Bajaj Pulsar 150': 'pulsar',
+  'Bajaj Pulsar NS200': 'pulsar', 'TVS Apache RTR 160': 'apache', 'TVS Apache RTR 200 4V': 'apache',
+  'TVS Raider 125': 'raider-125', 'Yamaha R15': '', 'Yamaha FZ-S': 'fz', 'Yamaha MT-15': 'mt',
+  'KTM Duke 200': 'duke', 'KTM Duke 390': 'duke', 'KTM Adventure 390': 'adventure', 'Suzuki Gixxer': 'gixxer',
+  'Royal Enfield Classic 350': 'classic', 'Royal Enfield Bullet 350': 'bullet', 'Royal Enfield Meteor 350': 'meteor',
+  'Royal Enfield Hunter 350': 'hunter-350', 'Royal Enfield Himalayan': 'himalayan',
+  'Royal Enfield Interceptor 650': 'interceptor-650', 'Royal Enfield Continental GT 650': 'continental-gt',
+  'Jawa 42': '42', 'Triumph Speed 400': 'speed', 'Honda Activa': 'activa', 'TVS Jupiter': 'jupiter',
+  'Suzuki Access 125': 'access', 'Yamaha Fascino 125': 'fascino', 'TVS Ntorq 125': 'ntorq', 'Aprilia SR 160': 'sr',
+  'Ola S1 Pro': 's1', 'Ather 450X': '', 'TVS iQube': 'iqube', 'Bajaj Chetak': 'chetak',
+};
+const CITY_SLUGS = {
+  'Delhi NCR': { cars24: 'delhi-ncr', spinny: 'delhi-ncr', cardekho: 'new-delhi', carwale: 'delhi', bikewale: 'delhi', bikedekho: 'delhi' },
+  Bengaluru: { all: 'bangalore' },
+};
+const citySlug = (portal, city) => {
+  const o = CITY_SLUGS[city];
+  return (o && (o[portal] || o.all)) || slug(city);
+};
+const BIKEDEKHO_MAKES = new Set(['Hero', 'Honda', 'Bajaj', 'TVS', 'Yamaha', 'Royal Enfield', 'KTM', 'Suzuki', 'Aprilia']);
 
-export function portalLinks(r, city, colorName = '') {
-  const fuel = r.fuel === 'P' ? '' : FUEL_NAME[r.fuel];
-  const q = `used ${r.year} ${r.name} ${fuel} ${colorName} ${city}`.replace(/\s+/g, ' ').trim();
-  return PORTALS[r.kind].map(([label, site]) => ({
-    label,
-    url: `https://www.google.com/search?q=${encodeURIComponent(`${q} site:${site}`)}`,
-  }));
+// Each link: `url` is the model page. Optional `best` (year page) and `base` (city page) are checked at click time.
+export function listingLinks(r, city) {
+  if (r.kind === 'car') {
+    const mk = r.make === 'Maruti Suzuki' ? 'maruti' : slug(r.make);
+    const md = slug(r.model);
+    const c = (p) => citySlug(p, city);
+    const out = [{
+      id: 'cars24', label: 'Cars24',
+      url: `https://www.cars24.com/buy-used-${mk}-${md}-cars-${c('cars24')}/`,
+      best: `https://www.cars24.com/buy-used-${mk}-${md}-${r.year}-cars-${c('cars24')}/`,
+      base: `https://www.cars24.com/buy-used-cars-${c('cars24')}/`,
+    }];
+    if (!SKIP.spinny.has(r.name)) {
+      out.push({ id: 'spinny', label: 'Spinny', url: `https://www.spinny.com/used-${mk}-${md}-cars-in-${c('spinny')}/s/` });
+    }
+    if (!SKIP.cardekho.has(r.name)) {
+      out.push({ id: 'cardekho', label: 'CarDekho', url: `https://www.cardekho.com/used-${mk}-${md}+cars+in+${c('cardekho')}` });
+    }
+    if (!SKIP.carwale.has(r.name)) {
+      out.push({ id: 'carwale', label: 'CarWale', url: `https://www.carwale.com/used/${c('carwale')}/${slug(r.make)}-${md}/` });
+    }
+    return out;
+  }
+  const bw = `${r.make.toLowerCase().replace(/[^a-z0-9]/g, '')}${BIKEWALE[r.name] ? `-${BIKEWALE[r.name]}` : ''}`;
+  return [
+    { id: 'bikewale', label: 'BikeWale', url: `https://www.bikewale.com/used/${bw}-bikes-in-${citySlug('bikewale', city)}/` },
+    ...(BIKEDEKHO_MAKES.has(r.make)
+      ? [{ id: 'bikedekho', label: 'BikeDekho', url: `https://www.bikedekho.com/used-${slug(r.make)}+bikes+in+${citySlug('bikedekho', city)}` }]
+      : []),
+  ];
 }
 
 export function fmtL(v) {
