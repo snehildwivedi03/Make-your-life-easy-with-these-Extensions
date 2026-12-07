@@ -247,8 +247,9 @@
             <div class="optbox">
               <span class="lbl">Update only these types</span>
               <div class="chips" data-b="types"></div>
-              <label class="opt"><input type="checkbox" data-b="polish" checked> Polish my last comment (left alone if it is already fine)</label>
+              <label class="opt"><input type="checkbox" data-b="polish" checked> Polish my last comment into 2 to 5 bullets (left alone if already fine)</label>
               <label class="opt"><input type="checkbox" data-b="fill" checked> Fill missing description and acceptance criteria</label>
+              <label class="opt"><input type="checkbox" data-b="polishdesc" checked> Polish existing description and acceptance criteria (left alone if already good)</label>
               <label class="opt"><input type="checkbox" data-b="newcomment"> Add a new progress comment</label>
               <label class="opt"><input type="checkbox" data-b="resetdates" checked> Reset passed Planned End dates (today to 2 days later)</label>
             </div>

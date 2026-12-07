@@ -19,6 +19,17 @@
   // Draft higher levels first so a drafted parent can inform its children.
   const TIER = { Epic: 0, Feature: 1, 'User Story': 2, 'Product Backlog Item': 2, Bug: 2, Task: 3 };
   const WEB_MAX = 10;
+  // The standard existing text is judged against; it only gets rewritten when it clearly falls short.
+  const IDEAL = [
+    'Standard for a good description and acceptance criteria (judge the existing text against it):',
+    '- Description: a 1-2 line summary of the work, then 3 to 5 points. Each point is a short action phrase or "Label: one concise sentence".',
+    '- Acceptance criteria: 3 to 5 testable points, each a short sentence or "Label: one concise sentence".',
+    '- Both describe only the work: no people, @mentions, teams or sign-off steps. Correct grammar, specific, not lengthy.',
+    'Ideal description example: summary "Research Splunk integration documentation to build a foundational understanding of the tool for VGS logging." with points "Review official architecture and configuration documentation"; "Analyze logging requirements and baseline mechanisms"; "Formulate a detailed execution plan for ingestion and validation".',
+    'Ideal acceptance criteria example: "Documentation review is fully completed."; "Implementation challenges are discussed and documented."; "A clear execution plan for tool implementation is created."',
+    'Ideal labelled example: "Token retrieval: the runtime fetches a valid access token before sending telemetry."; "Gateway auth: the gateway accepts valid tokens and rejects missing or invalid ones."',
+    'If the existing text already meets this standard, set fits to true and change nothing. Only when it clearly does not, set fits to false and rewrite it, keeping the same intent and facts.',
+  ].join('\n');
   const RESCHEDULE_DAYS = 2;
   const START_MINUTES = [9 * 60, 12 * 60 - 1];
   const END_MINUTES = [16 * 60, 19 * 60 - 1];
@@ -32,7 +43,7 @@
   let cancelled = false;
   let apiError = '';
   let myId = '';
-  let opts = { types: new Set(['Task']), polish: true, fill: true, newComment: false, reset: true };
+  let opts = { types: new Set(['Task']), polish: true, polishDesc: true, fill: true, newComment: false, reset: true };
   let filter = { type: 'all', status: 'all', q: '' };
 
   const B = (name) => root.querySelector(`[data-b=${name}]`);
@@ -55,10 +66,19 @@
     doc.querySelectorAll('div,p,li').forEach((n) => n.append('\n'));
     return (doc.body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   }
-  const commentHtml = (text) => text.split('\n').map((l) => `<div>${esc(l)}</div>`).join('');
   // Mentions, links and images would be lost in a plain-text rewrite, so those comments are never touched.
   const isSimpleHtml = (html) => [...html.matchAll(/<\/?([a-z0-9]+)/gi)].every((m) => SIMPLE_TAGS.has(m[1].toLowerCase()));
   const sameText = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+  // The target format: a list of 2 to 5 bullets and nothing else (typed "- " lines count too).
+  function isBulleted(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const items = doc.querySelectorAll('li').length;
+    doc.querySelectorAll('ul,ol').forEach((l) => l.remove());
+    if (items) return items >= 2 && items <= 5 && !(doc.body.textContent || '').trim();
+    const lines = commentText(html).split('\n').filter(Boolean);
+    return lines.length >= 2 && lines.length <= 5 && lines.every((l) => /^[-*\u2022]\s/.test(l));
+  }
 
   function context() {
     const seg = location.pathname.split('/').filter(Boolean);
@@ -253,7 +273,7 @@
     return { total, elapsed };
   }
 
-  function buildBrief(item, sched, existing, hierarchy, resched, polishText) {
+  function buildBrief(item, sched, existing, hierarchy, resched, polishLast, extra = []) {
     const f = item.fields;
     const desc = strip(f['System.Description']);
     const lines = [`Work item type: ${typeOf(item)}`, `Title: ${f['System.Title']}`];
@@ -262,10 +282,11 @@
     if (sched) lines.push(`Schedule: ${sched.total} day(s) planned, ${sched.elapsed} day(s) elapsed. Today is ${new Date().toDateString()}.`);
     if (resched) lines.push(`The previous planned end date (${fmt(resched.oldEnd)}) has passed, so the work is rescheduled to ${fmt(resched.start)} - ${fmt(resched.end)}. Mention the new target date.`);
     if (existing.length) lines.push(`Existing discussion (do not repeat): ${existing.join(' | ')}`);
-    if (polishText) {
-      lines.push(`Last comment written by the engineer (polish only this comment):\n"""\n${polishText}\n"""`);
-      lines.push('Polish rules: keep the same meaning, facts, tone, voice and length; fix only grammar, spelling, punctuation and unclear wording; do not add information; keep #ids and links exactly as written. If the comment is already clear and correct, do not change it.');
+    if (polishLast) {
+      lines.push(`Last comment written by the engineer (polish only this comment). It is currently ${polishLast.bulleted ? 'already written as bullet points' : 'NOT written as bullet points'}:\n"""\n${polishLast.text}\n"""`);
+      lines.push('Polish rules: the comment must be 2 to 5 short bullet points. Keep the same meaning, facts, tone and voice; fix grammar, spelling, punctuation and unclear wording; do not add information; keep #ids and links exactly as written. If it is already 2 to 5 clear, correct bullet points, do not change it.');
     }
+    lines.push(...extra);
     return lines.join('\n');
   }
 
@@ -274,7 +295,9 @@
     if (needs.description) keys.push('"description": {"summary": "one or two short sentences, max 2 lines", "points": ["max 5 points, each written as \'Short label: one concise sentence\'"]}');
     if (needs.acceptance) keys.push('"acceptance_criteria": ["exactly 4 testable criteria, each written as \'Short label: one concise sentence\'"]');
     if (needs.comment) keys.push('"comment": ["2 to 3 short first-person lines for ONE new progress comment: what was done so far and what is left, matching the description (or the one you write) and how far along the schedule is, each under 25 words, different from the existing discussion"]');
-    if (needs.polish) keys.push('"polished_comment": {"changed": true or false, "text": "the corrected comment, only when changed is true"}');
+    if (needs.polish) keys.push('"polished_comment": {"changed": true or false, "points": ["2 to 5 short bullet points, only when changed is true"]}');
+    if (needs.polishDesc) keys.push(`"polished_description": {"fits": true or false, "summary": "only when fits is false: one or two short sentences", "points": ["only when fits is false: max 5 points"]${needs.descHasAc ? ', "acceptance_criteria": ["only when fits is false: exactly 4 testable criteria"]' : ''}}`);
+    if (needs.polishAc) keys.push('"polished_acceptance": {"fits": true or false, "points": ["only when fits is false: exactly 4 testable criteria"]}');
     return keys.join(', ');
   }
 
@@ -302,7 +325,7 @@
     }
   }
 
-  function cleanResult(g, needs, original) {
+  function cleanResult(g, needs, last) {
     const out = {};
     // Generated text must not name anyone, so mentions are stripped even if the model slips.
     const noPeople = (lines) => lines.map(String).filter((l) => !mentionsPeople(l));
@@ -312,10 +335,30 @@
     }
     if (needs.acceptance && Array.isArray(g.acceptance_criteria)) out.acceptance = noPeople(g.acceptance_criteria).slice(0, 4);
     if (needs.comment && Array.isArray(g.comment)) out.comment = g.comment.slice(0, 3).map(String);
-    // Guard: an unchanged, empty or much longer rewrite means the comment is left as it is.
+    // Guard: a comment that is not in bullets is always converted; one that already is stays unless the model changed it.
     const p = needs.polish && g.polished_comment;
-    const text = p && typeof p.text === 'string' ? p.text.trim() : '';
-    if (p && p.changed === true && text && !sameText(text, original) && text.length <= original.length * 1.6 + 30) out.polish = { text };
+    if (p) {
+      const points = (Array.isArray(p.points) ? p.points : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 5);
+      const joined = points.join(' ');
+      if ((p.changed === true || !last.bulleted) && points.length >= 2 && !sameText(joined, last.text) && joined.length <= last.text.length * 1.6 + 30) out.polish = { points };
+    }
+    // Guard: existing text is only replaced when the model says it does not fit the standard.
+    const pd = needs.polishDesc && g.polished_description;
+    if (pd && pd.fits === false) {
+      const summary = String(pd.summary || '').replace(/@[\w.]+(\s+[A-Z][a-z]+)*/g, '').replace(/\s+/g, ' ').trim();
+      const points = noPeople(pd.points || []).slice(0, 5);
+      const ac = needs.descHasAc ? noPeople(pd.acceptance_criteria || []).slice(0, 4) : null;
+      // Without enough criteria the old ones (stored inside the description) would be lost, so keep everything.
+      if (summary && points.length && (!ac || ac.length >= 3)) {
+        out.description = { summary: summary.slice(0, 240), points };
+        if (ac) out.acceptance = ac;
+      }
+    }
+    const pa = needs.polishAc && g.polished_acceptance;
+    if (pa && pa.fits === false) {
+      const points = noPeople(pa.points || []).slice(0, 4);
+      if (points.length >= 3) out.acceptance = points;
+    }
     return out;
   }
 
@@ -381,7 +424,12 @@
     if (r.state === 'queued') gen.append(el('div', '', 'Waiting to be drafted.'));
     if (r.note) gen.append(el('div', '', r.note));
     if (r.error) gen.append(el('div', 'err', r.error));
-    if (r.gen.polish) section(gen, 'Last comment', [`Before: ${r.last.text}`, `After: ${r.gen.polish.text}`]);
+    if (r.gen.polish) {
+      section(gen, 'Last comment before', [r.last.text]);
+      section(gen, 'Last comment after', r.gen.polish.points);
+    }
+    if (r.gen.description && r.before && r.before.desc) section(gen, 'Current description', [r.before.desc.slice(0, 300)]);
+    if (r.gen.acceptance && r.hasAcField && r.before && r.before.ac) section(gen, 'Current acceptance criteria', [r.before.ac.slice(0, 300)]);
     if (r.gen.description) section(gen, 'Description', [r.gen.description.summary, ...r.gen.description.points]);
     if (r.gen.acceptance) section(gen, 'Acceptance criteria', r.gen.acceptance);
     if (r.gen.comment) section(gen, 'New comment', r.gen.comment);
@@ -425,7 +473,7 @@
       title: f['System.Title'],
       type: typeOf(item),
       project: f['System.TeamProject'],
-      needs: { description: false, acceptance: false, comment: opts.newComment, polish: false },
+      needs: { description: false, acceptance: false, comment: opts.newComment, polish: false, polishDesc: false, polishAc: false, descHasAc: false },
       state: 'queued',
       overdue: !!newDates,
       newDates: opts.reset ? newDates : null,
@@ -444,7 +492,7 @@
     if (String(last.createdBy?.id || '').toLowerCase() !== myId) return { note: `The last comment is by ${last.createdBy?.displayName || 'someone else'}, so it was left alone.` };
     if (!isSimpleHtml(last.text)) return { note: 'The last comment has mentions, links or images, so it was left alone.' };
     const text = commentText(last.text);
-    return text ? { last: { id: last.id, html: last.text, text } } : { note: 'The last comment is empty.' };
+    return text ? { last: { id: last.id, html: last.text, text, bulleted: isBulleted(last.text) } } : { note: 'The last comment is empty.' };
   }
 
   async function draft(r, tree, generated) {
@@ -454,12 +502,32 @@
     };
     finish({ state: 'drafting' });
     r.hasAcField = await typeHasAc(r.project, r.type);
+    const f = r.item.fields;
+    const descText = strip(f['System.Description']);
+    const acText = strip(f[AC_FIELD]);
+    const addNote = (t) => (r.note = r.note ? `${r.note} ${t}` : t);
+    const extra = [];
     if (opts.fill) {
-      const f = r.item.fields;
-      const rewrite = (html) => !strip(html) || mentionsPeople(strip(html));
-      r.needs.description = rewrite(f['System.Description']);
-      r.needs.acceptance = r.hasAcField ? rewrite(f[AC_FIELD]) : r.needs.description;
-      if (r.needs.description && strip(f['System.Description'])) r.note = 'The current description names people, so it is rewritten without names.';
+      const rewrite = (text) => !text || mentionsPeople(text);
+      r.needs.description = rewrite(descText);
+      r.needs.acceptance = r.hasAcField ? rewrite(acText) : r.needs.description;
+      if (r.needs.description && descText) addNote('The current description names people, so it is rewritten without names.');
+    }
+    // Existing text is only judged when it is plain formatting; links, images and tables would be lost in a rewrite.
+    if (opts.polishDesc) {
+      if (!r.needs.description && descText) {
+        if (isSimpleHtml(f['System.Description'])) Object.assign(r.needs, { polishDesc: true, descHasAc: !r.hasAcField });
+        else addNote('The description has links, images or tables, so it was left alone.');
+      }
+      if (r.hasAcField && !r.needs.acceptance && acText) {
+        if (isSimpleHtml(f[AC_FIELD])) r.needs.polishAc = true;
+        else addNote('The acceptance criteria have links, images or tables, so they were left alone.');
+      }
+      if (r.needs.polishDesc || r.needs.polishAc) {
+        r.before = { desc: descText, ac: acText };
+        extra.push(IDEAL);
+        if (r.needs.polishAc) extra.push(`Existing acceptance criteria: ${acText.slice(0, 1500)}`);
+      }
     }
     if (opts.polish) {
       const target = await findPolishTarget(r.item);
@@ -467,16 +535,17 @@
         r.needs.polish = true;
         r.last = target.last;
       } else {
-        r.note = target.note;
+        addNote(target.note);
       }
     }
     const n = r.needs;
-    if (!n.description && !n.acceptance && !n.comment && !n.polish) {
+    const generating = n.description || n.acceptance || n.comment;
+    if (!generating && !n.polish && !n.polishDesc && !n.polishAc) {
       return r.newDates ? finish({ state: 'ready' }) : finish({ state: 'skipped', note: r.note || 'Nothing to update for this item.' });
     }
     const sched = r.newDates ? { total: RESCHEDULE_DAYS, elapsed: 0 } : schedule(r.item.fields);
     const existing = n.comment ? await recentComments(r.item) : [];
-    r.brief = buildBrief(r.item, sched, existing, hierarchyContext(r.item, tree, generated), r.newDates, n.polish ? r.last.text : '');
+    r.brief = buildBrief(r.item, sched, existing, hierarchyContext(r.item, tree, generated), r.newDates, n.polish ? r.last : null, extra);
     r.keys = keysSpec(n);
     let text;
     try {
@@ -489,11 +558,12 @@
       return finish({ error: e.message, state: 'failed', on: false });
     }
     try {
-      const gen = cleanResult(parseJson(text), n, r.last ? r.last.text : '');
+      const gen = cleanResult(parseJson(text), n, r.last);
       if (gen.description) generated.set(r.id, [gen.description.summary, ...gen.description.points].join(' '));
       if (!Object.keys(gen).length && !r.newDates) {
-        if (n.description || n.acceptance || n.comment) throw new Error('Gemini returned nothing usable.');
-        return finish({ state: 'skipped', note: 'The last comment is already fine, so it was not changed.' });
+        if (generating) throw new Error('Gemini returned nothing usable.');
+        addNote(n.polish && !r.last.bulleted ? 'The last comment could not be turned into 2 to 5 bullets, so it was left alone.' : 'Already fine, so nothing was changed.');
+        return finish({ state: 'skipped' });
       }
       finish({ gen, state: 'ready', on: false });
     } catch (e) {
@@ -505,6 +575,7 @@
     opts = {
       types: new Set([...root.querySelectorAll('[data-type].on')].map((c) => c.dataset.type)),
       polish: B('polish').checked,
+      polishDesc: B('polishdesc').checked,
       fill: B('fill').checked,
       newComment: B('newcomment').checked,
       reset: B('resetdates').checked,
@@ -613,12 +684,12 @@
     let loaded = 0;
     for (const r of results.filter(canWeb)) {
       if (!reply[String(r.id)]) continue;
-      const gen = cleanResult(reply[String(r.id)], r.needs, r.last ? r.last.text : '');
+      const gen = cleanResult(reply[String(r.id)], r.needs, r.last);
       if (Object.keys(gen).length) {
         Object.assign(r, { gen, error: null, state: 'ready', on: false });
         loaded++;
-      } else if (r.needs.polish && !r.needs.description && !r.needs.acceptance && !r.needs.comment) {
-        Object.assign(r, { error: null, state: 'skipped', note: 'The last comment is already fine, so it was not changed.' });
+      } else if (!r.needs.description && !r.needs.acceptance && !r.needs.comment) {
+        Object.assign(r, { error: null, state: 'skipped', note: 'Already fine, so nothing was changed.' });
       }
     }
     B('reply').value = '';
@@ -655,7 +726,7 @@
         if (r.hasAcField && g.acceptance) ops.push({ op: 'add', path: `/fields/${AC_FIELD}`, value: ul(g.acceptance) });
         if (ops.length) await ado(`wit/workitems/${r.id}?api-version=7.1`, { method: 'PATCH', type: 'application/json-patch+json', body: ops, project: r.project });
         if (g.comment) await ado(`wit/workItems/${r.id}/comments?api-version=7.1-preview.4`, { method: 'POST', body: { text: ul(g.comment) }, project: r.project });
-        if (g.polish) await ado(`wit/workItems/${r.id}/comments/${r.last.id}?api-version=7.1-preview.4`, { method: 'PATCH', body: { text: commentHtml(g.polish.text) }, project: r.project });
+        if (g.polish) await ado(`wit/workItems/${r.id}/comments/${r.last.id}?api-version=7.1-preview.4`, { method: 'PATCH', body: { text: ul(g.polish.points) }, project: r.project });
         r.state = 'done';
         ok++;
       } catch (e) {

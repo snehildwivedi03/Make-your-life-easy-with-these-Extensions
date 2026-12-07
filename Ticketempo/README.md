@@ -31,8 +31,9 @@ Pick days, total hours, completed hours and a start date, then fill the fields y
 Scans your Active work items, follows their parents and children, and drafts changes. Nothing is written until you tick items and press **Apply**.
 
 - **Update only these types**: Task, User Story, Feature, Bug, Epic (Task is the default).
-- **Polish my last comment**: edits only your own last comment, fixing grammar and clarity. It is left alone if it is already fine, written by someone else, or contains mentions, links or images. It is also skipped if a newer comment appears before you apply.
+- **Polish my last comment**: edits only your own last comment so it is 2 to 5 short bullet points with correct grammar. A comment that is not in bullets is converted. A comment that is already 2 to 5 correct bullets is left alone. It is also skipped if it was written by someone else or contains mentions, links or images, or if a newer comment appears before you apply.
 - **Fill missing description and acceptance criteria**: a short summary plus up to 5 points, and 4 acceptance criteria. They describe the work only and never name people. Types without an Acceptance Criteria field get it appended to the description. An existing description that names people is rewritten.
+- **Polish existing description and acceptance criteria**: the existing text is judged against an ideal standard (a 1-2 line summary, 3 to 5 points, 3 to 5 testable criteria, no names). It is rewritten only when it does not fit, and left alone otherwise. Text with links, images or tables is never rewritten.
 - **Add a new progress comment**: one short comment on what is done and what is left.
 - **Reset passed Planned End dates**: moves the dates to today through 2 days later, skipping weekends.
 
