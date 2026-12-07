@@ -87,12 +87,18 @@ function renderFilterBar() {
   $("clearFilters").hidden = !anyFilter();
 }
 
+function setRowState(row, r) {
+  row.classList.toggle("is-contacted", r.contacted === "Yes");
+  row.classList.toggle("is-customer", rowCustomer(r) === "Yes");
+}
+
 function yesNoSelect(r, key, filterKey) {
   const sel = document.createElement("select");
   for (const o of ["No", "Yes"]) sel.appendChild(new Option(o, o));
   sel.value = key === "customer" ? rowCustomer(r) : r[key];
   sel.addEventListener("change", () => {
     r[key] = sel.value;
+    setRowState(sel.closest("tr"), r);
     chrome.storage.local.set({ lastRun: run });
     // A row can drop out of an active filter, so redraw only then.
     if (filters[filterKey]) render();
@@ -172,7 +178,7 @@ function render() {
 
   for (const r of visibleRows()) {
     const row = document.createElement("tr");
-    if (rowCustomer(r) === "Yes") row.className = "is-customer";
+    setRowState(row, r);
     toRow(r).forEach((val, col) => {
       const td = document.createElement("td");
       if (col === CONTACTED_COL) {

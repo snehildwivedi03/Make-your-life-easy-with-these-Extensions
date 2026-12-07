@@ -104,6 +104,10 @@ th:nth-child(8), td:nth-child(8) { width: 7%; }
 th:nth-child(9), td:nth-child(9) { width: 5%; }
 th:nth-child(10), td:nth-child(10) { width: 6%; }
 th:nth-child(11), td:nth-child(11) { width: 15%; }
+tr.is-contacted td { background: #eef6f0; }
+tr.is-customer td { background: #d9eedf; }
+tr.is-contacted:hover td { background: #e5f1e8; }
+tr.is-customer:hover td { background: #cde8d5; }
 tr.is-customer td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 td a { color: var(--ink); text-decoration: underline; text-decoration-color: #b4b9c0; text-underline-offset: 2px; }
 td a:hover { text-decoration-color: var(--ink); }
