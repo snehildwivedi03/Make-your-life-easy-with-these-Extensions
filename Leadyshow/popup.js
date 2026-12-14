@@ -162,6 +162,21 @@ chrome.storage.local.get(["form", "lastRun"], ({ form, lastRun }) => {
   }
 });
 
+$("clearAll").addEventListener("click", async () => {
+  queries.set([]);
+  locations.set([]);
+  $("query").value = "";
+  $("location").value = "";
+  $("places").textContent = "";
+  suggestions = [];
+  $("status").textContent = "";
+  maxDirty = false;
+  updateDefaultTotal();
+  const { form } = await chrome.storage.local.get("form");
+  if (form) await chrome.storage.local.set({ form: { ...form, queries: [], locations: [], maxDirty: false } });
+  $("query").focus();
+});
+
 $("openLeads").addEventListener("click", () => {
   chrome.tabs.create({ url: chrome.runtime.getURL("results.html") });
   window.close();

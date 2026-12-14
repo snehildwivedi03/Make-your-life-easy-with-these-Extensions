@@ -15,7 +15,10 @@
   </header>
 
   <main>
-    <label for="query">What are you looking for? <span class="hint">up to 3 searches</span></label>
+    <div class="label-row">
+      <label for="query">What are you looking for? <span class="hint">up to 3 searches</span></label>
+      <button type="button" id="clearAll" class="clear-link" title="Clear searches and places">Clear all</button>
+    </div>
     <div id="queryChips" class="chips"></div>
     <input id="query" type="text" placeholder="e.g. rent bikes, press Enter to add" autocomplete="off" />
 

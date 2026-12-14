@@ -119,6 +119,9 @@ function linkCell(td, href, text) {
 function render() {
   const head = $("head");
   const body = $("body");
+  // Keep the table where the user was so a redraw does not jump.
+  const scroller = document.querySelector(".table-wrap");
+  const { scrollTop, scrollLeft } = scroller;
   head.textContent = "";
   body.textContent = "";
 
@@ -186,10 +189,26 @@ function render() {
       } else if (col === CUSTOMER_COL) {
         td.appendChild(yesNoSelect(r, "customer", "customer"));
       } else if (col === STATUS_COL) {
+        const wrap = document.createElement("span");
+        wrap.className = "status-wrap";
         const pill = document.createElement("span");
         pill.className = "pill " + val.toLowerCase();
         pill.textContent = val;
-        td.appendChild(pill);
+        const target = val === "Genuine" ? "Potential" : "Genuine";
+        const move = document.createElement("button");
+        move.type = "button";
+        move.className = "move";
+        move.textContent = "\u21C4";
+        move.title = `Move to ${target}`;
+        move.setAttribute("aria-label", `Move ${r.name} to ${target}`);
+        move.addEventListener("click", () => {
+          r.status = target;
+          r.remark = `Moved to ${target}`;
+          chrome.storage.local.set({ lastRun: run });
+          render();
+        });
+        wrap.append(pill, move);
+        td.appendChild(wrap);
       } else if (col === COL.SEARCH) {
         const tag = document.createElement("span");
         tag.className = "tag";
@@ -211,6 +230,8 @@ function render() {
     });
     body.appendChild(row);
   }
+  scroller.scrollTop = scrollTop;
+  scroller.scrollLeft = scrollLeft;
 }
 
 // Neutralise spreadsheet formula injection from scraped text.
