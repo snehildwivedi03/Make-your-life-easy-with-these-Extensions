@@ -135,7 +135,7 @@
       .grid > div{min-width:0}
       .lbl{display:block;font-size:12px;color:#605e5c;margin-bottom:4px}
       .stepper{display:flex;gap:4px}
-      select,input[type=date],input[type=password],input[type=search]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
+      select,input[type=date],input[type=password],input[type=search],input[type=text]{flex:1;min-width:0;height:30px;padding:0 6px;border:1px solid #c8c6c4;border-radius:4px;background:#fff}
       .step{width:28px;height:30px;flex:none;padding:0;border:1px solid #c8c6c4;background:#faf9f8;border-radius:4px;font-size:16px;line-height:1;cursor:pointer}
       .step:hover{background:#edebe9}
       .chips{display:flex;gap:6px;margin-bottom:8px}
@@ -190,6 +190,7 @@
       .item.done{opacity:.6}
       .item.skipped{opacity:.75}
       .optbox{margin-bottom:4px}
+      .idrow{margin-bottom:10px}
       .optbox .chips{flex-wrap:wrap}
       .opt{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:12px}
       .opt input{width:16px;height:16px;margin:0;accent-color:#0078d4}
@@ -245,7 +246,9 @@
           <div class="body">
             <div class="links"><button class="link" data-b="testkey">Test key</button><button class="link danger" data-b="delkey">Delete saved API key</button></div>
             <div class="optbox">
-              <span class="lbl">Update only these types</span>
+              <span class="lbl">Scan specific item IDs (optional)</span>
+              <div class="stepper idrow"><input type="text" data-b="ids" placeholder="e.g. 32678, 32674"><button class="step wide" data-b="useopen">Use open item</button></div>
+              <span class="lbl">Update only these types (ignored when IDs are given)</span>
               <div class="chips" data-b="types"></div>
               <label class="opt"><input type="checkbox" data-b="polish" checked> Polish my last comment into 2 to 5 bullets (left alone if already fine)</label>
               <label class="opt"><input type="checkbox" data-b="fill" checked> Fill missing description and acceptance criteria</label>

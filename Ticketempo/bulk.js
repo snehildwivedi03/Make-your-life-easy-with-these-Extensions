@@ -33,7 +33,7 @@
   const RESCHEDULE_DAYS = 2;
   const START_MINUTES = [9 * 60, 12 * 60 - 1];
   const END_MINUTES = [16 * 60, 19 * 60 - 1];
-  const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text. The description and acceptance criteria describe only the work itself: never mention or name any person, @mention, team, manager or reviewer, and never write steps such as "consult with" or "get sign-off from" someone.';
+  const HEADER = 'You write concise Azure DevOps work item content for a software engineer. Use plain, specific, professional English with correct grammar. Do not invent systems, numbers, names or facts that the input does not imply. No filler. A work item may list its parent and child items: keep the content consistent with that hierarchy, but do not copy the parent text. The description and acceptance criteria describe only the work itself: never mention or name any person, @mention, team, manager or reviewer, and never write steps such as "consult with" or "get sign-off from" someone. Use correct tenses: finished work in the past tense, ongoing work in the present continuous, and pending work in the future tense or as a to-do item; never mix tenses within one point.';
   const STATE_LABEL = { queued: 'Queued', drafting: 'Drafting', ready: 'Ready', failed: 'Failed', done: 'Done', stopped: 'Stopped', skipped: 'Skipped', context: 'Context' };
 
   let rows = [];
@@ -42,8 +42,8 @@
   let scanning = false;
   let cancelled = false;
   let apiError = '';
-  let myId = '';
-  let opts = { types: new Set(['Task']), polish: true, polishDesc: true, fill: true, newComment: false, reset: true };
+  let me = null;
+  let opts = { ids: [], types: new Set(['Task']), polish: true, polishDesc: true, fill: true, newComment: false, reset: true };
   let filter = { type: 'all', status: 'all', q: '' };
 
   const B = (name) => root.querySelector(`[data-b=${name}]`);
@@ -66,7 +66,7 @@
     doc.querySelectorAll('div,p,li').forEach((n) => n.append('\n'));
     return (doc.body.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   }
-  // Mentions, links and images would be lost in a plain-text rewrite, so those comments are never touched.
+  // Description and acceptance criteria with links, images or tables are not rewritten, as a plain-text rewrite would lose them.
   const isSimpleHtml = (html) => [...html.matchAll(/<\/?([a-z0-9]+)/gi)].every((m) => SIMPLE_TAGS.has(m[1].toLowerCase()));
   const sameText = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
@@ -102,14 +102,16 @@
     return res.json();
   }
 
+  // The comment author is matched by id, then account name, then display name.
   async function loadMyId() {
     try {
-      const data = await ado('connectionData?api-version=7.1-preview', { org: true });
-      myId = String(data.authenticatedUser.id).toLowerCase();
+      const u = (await ado('connectionData?api-version=7.1-preview', { org: true })).authenticatedUser;
+      me = { id: String(u.id).toLowerCase(), name: String(u.providerDisplayName || '').toLowerCase(), account: String(u.properties?.Account?.$value || '').toLowerCase() };
     } catch {
-      myId = '';
+      me = null;
     }
   }
+  const isMine = (by) => !!me && !!by && (String(by.id || '').toLowerCase() === me.id || (!!by.uniqueName && by.uniqueName.toLowerCase() === me.account) || (!!by.displayName && by.displayName.toLowerCase() === me.name));
 
   async function fetchMyItems() {
     const { project } = context();
@@ -118,11 +120,12 @@
     return fetchBatch(workItems.map((w) => w.id), true);
   }
 
-  async function fetchBatch(ids, expand) {
+  async function fetchBatch(ids, expand, omitMissing) {
     const out = [];
     for (let i = 0; i < ids.length; i += BATCH) {
       const body = { ids: ids.slice(i, i + BATCH) };
       if (expand) body.$expand = 'Relations';
+      if (omitMissing) body.errorPolicy = 'Omit';
       const { value } = await ado('wit/workitemsbatch?api-version=7.1', { method: 'POST', body });
       out.push(...value);
     }
@@ -284,7 +287,7 @@
     if (existing.length) lines.push(`Existing discussion (do not repeat): ${existing.join(' | ')}`);
     if (polishLast) {
       lines.push(`Last comment written by the engineer (polish only this comment). It is currently ${polishLast.bulleted ? 'already written as bullet points' : 'NOT written as bullet points'}:\n"""\n${polishLast.text}\n"""`);
-      lines.push('Polish rules: the comment must be 2 to 5 short bullet points. Keep the same meaning, facts, tone and voice; fix grammar, spelling, punctuation and unclear wording; do not add information; keep #ids and links exactly as written. If it is already 2 to 5 clear, correct bullet points, do not change it.');
+      lines.push('Polish rules: the comment must be 2 to 5 short bullet points, each a complete grammatical sentence or action phrase. Split by idea, or by done / in progress / still to do, without inventing anything. Tenses must be correct and match the meaning: finished work in the past tense (for example "Tested..."), ongoing work in the present continuous ("Working on..."), pending work as a to-do or in the future ("Will deploy..."). Keep the same meaning, facts, tone and voice; fix grammar, spelling, punctuation and unclear wording; do not add information; keep #ids, @mentions and links exactly as written. If it is already 2 to 5 clear, correct bullet points with correct tenses, do not change it.');
     }
     lines.push(...extra);
     return lines.join('\n');
@@ -294,7 +297,7 @@
     const keys = [];
     if (needs.description) keys.push('"description": {"summary": "one or two short sentences, max 2 lines", "points": ["max 5 points, each written as \'Short label: one concise sentence\'"]}');
     if (needs.acceptance) keys.push('"acceptance_criteria": ["exactly 4 testable criteria, each written as \'Short label: one concise sentence\'"]');
-    if (needs.comment) keys.push('"comment": ["2 to 3 short first-person lines for ONE new progress comment: what was done so far and what is left, matching the description (or the one you write) and how far along the schedule is, each under 25 words, different from the existing discussion"]');
+    if (needs.comment) keys.push('"comment": ["2 to 3 short first-person lines for ONE new progress comment: what was done so far (past tense) and what is left (future tense or to-do), matching the description (or the one you write) and how far along the schedule is, each under 25 words, different from the existing discussion"]');
     if (needs.polish) keys.push('"polished_comment": {"changed": true or false, "points": ["2 to 5 short bullet points, only when changed is true"]}');
     if (needs.polishDesc) keys.push(`"polished_description": {"fits": true or false, "summary": "only when fits is false: one or two short sentences", "points": ["only when fits is false: max 5 points"]${needs.descHasAc ? ', "acceptance_criteria": ["only when fits is false: exactly 4 testable criteria"]' : ''}}`);
     if (needs.polishAc) keys.push('"polished_acceptance": {"fits": true or false, "points": ["only when fits is false: exactly 4 testable criteria"]}');
@@ -340,7 +343,7 @@
     if (p) {
       const points = (Array.isArray(p.points) ? p.points : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 5);
       const joined = points.join(' ');
-      if ((p.changed === true || !last.bulleted) && points.length >= 2 && !sameText(joined, last.text) && joined.length <= last.text.length * 1.6 + 30) out.polish = { points };
+      if ((p.changed === true || !last.bulleted) && points.length >= 2 && !sameText(joined, last.text) && joined.length <= (last.bulleted ? last.text.length * 1.6 + 30 : last.text.length * 2.5 + 80)) out.polish = { points };
     }
     // Guard: existing text is only replaced when the model says it does not fit the standard.
     const pd = needs.polishDesc && g.polished_description;
@@ -398,6 +401,7 @@
     const details = el('details', `item ${r.state}`);
     details.style.marginLeft = `${r.depth * 14}px`;
     details.hidden = !matches(r);
+    details.open = (r.state === 'skipped' || r.state === 'failed') && !!(r.note || r.error);
     const summary = el('summary');
     if (r.state === 'context') {
       summary.append(el('span', 'cbspace'));
@@ -488,9 +492,8 @@
   async function findPolishTarget(item) {
     const last = await lastComment(item);
     if (!last) return { note: 'No comments yet, so there is nothing to polish.' };
-    if (!myId) return { note: 'Could not tell who you are, so the last comment was left alone.' };
-    if (String(last.createdBy?.id || '').toLowerCase() !== myId) return { note: `The last comment is by ${last.createdBy?.displayName || 'someone else'}, so it was left alone.` };
-    if (!isSimpleHtml(last.text)) return { note: 'The last comment has mentions, links or images, so it was left alone.' };
+    if (!me) return { note: 'Could not tell who you are, so the last comment was left alone.' };
+    if (!isMine(last.createdBy)) return { note: `The last comment is by ${last.createdBy?.displayName || 'someone else'}, so it was left alone.` };
     const text = commentText(last.text);
     return text ? { last: { id: last.id, html: last.text, text, bulleted: isBulleted(last.text) } } : { note: 'The last comment is empty.' };
   }
@@ -573,6 +576,7 @@
 
   function readOptions() {
     opts = {
+      ids: [...new Set((B('ids').value.match(/\d+/g) || []).map(Number))],
       types: new Set([...root.querySelectorAll('[data-type].on')].map((c) => c.dataset.type)),
       polish: B('polish').checked,
       polishDesc: B('polishdesc').checked,
@@ -584,7 +588,7 @@
 
   async function scan() {
     readOptions();
-    if (!opts.types.size) return setStatus('Pick at least one type to update.');
+    if (!opts.ids.length && !opts.types.size) return setStatus('Pick at least one type to update.');
     scanning = true;
     cancelled = false;
     apiError = '';
@@ -600,9 +604,12 @@
     setBusy(true);
     try {
       setStatus('Loading your active items...');
-      const [items] = await Promise.all([fetchMyItems(), loadMyId()]);
-      const picked = items.filter((i) => opts.types.has(typeOf(i)));
-      if (!picked.length) return setStatus(`No Active ${[...opts.types].join(' / ')} items are assigned to you.`);
+      // Explicit IDs are scanned whatever their type, state or assignee.
+      const byIds = opts.ids.length > 0;
+      const [items] = await Promise.all([byIds ? fetchBatch(opts.ids, true, true) : fetchMyItems(), loadMyId()]);
+      const picked = byIds ? items : items.filter((i) => opts.types.has(typeOf(i)));
+      if (!picked.length) return setStatus(byIds ? 'No work items were found for those IDs.' : `No Active ${[...opts.types].join(' / ')} items are assigned to you.`);
+      const missingNote = byIds && picked.length < opts.ids.length ? ` Not found: ${opts.ids.filter((id) => !items.some((i) => i.id === id)).join(', ')}.` : '';
       setStatus('Mapping parents and children...');
       const tree = await loadTree(items).catch(() => ({
         byId: new Map(items.map((i) => [i.id, i])),
@@ -636,7 +643,8 @@
       const ready = results.filter((r) => r.state === 'ready').length;
       if (cancelled) setStatus(`Scan stopped. ${ready} item(s) ready.`);
       else if (apiError) setStatus(`Gemini API failed: ${apiError}`);
-      else setStatus(`Tick the items to update, then press Apply. ${ready} item(s) ready.`);
+      else if (!ready) setStatus(`Nothing to update. ${[...new Set(results.map((r) => r.note).filter(Boolean))].slice(0, 2).join(' ')}${missingNote}`);
+      else setStatus(`Tick the items to update, then press Apply. ${ready} item(s) ready.${missingNote}`);
     } catch (e) {
       setStatus(e.message);
     } finally {
@@ -789,6 +797,11 @@
   B('selnone').onclick = () => {
     results.forEach((r) => (r.on = false));
     render();
+  };
+  B('useopen').onclick = () => {
+    const m = location.pathname.match(/_workitems\/edit\/(\d+)/) || location.search.match(/[?&]workitem=(\d+)/);
+    if (m) B('ids').value = m[1];
+    else setStatus('No open work item found in the page address. Type the ID instead.');
   };
   B('apply').onclick = apply;
 })();
